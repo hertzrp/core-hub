@@ -361,10 +361,11 @@
   // theme
   function applyThemeLabel() {
     var dark = document.documentElement.dataset.theme === 'dark';
-    $('theme-toggle').setAttribute('aria-checked', String(dark));
-    $('theme-toggle').title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+    var t = $('theme-toggle'); if (!t) return;
+    t.setAttribute('aria-checked', String(dark));
+    t.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
   }
-  $('theme-toggle').addEventListener('click', function () {
+  if ($('theme-toggle')) $('theme-toggle').addEventListener('click', function () {
     var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = next;
     try { localStorage.setItem('core-theme', next); } catch (e) {}
