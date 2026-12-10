@@ -253,20 +253,54 @@ export function parseYouTubeLive(html, channelId) {
   return { status: 'offline' }; // a watch page that isn't live (e.g. a stream that just ended)
 }
 
+// Subscriber counts: YouTube shows a rounded count ("1.59M subscribers") on the same public page
+// the live check already loads, so reading it costs no extra requests. On a channel page it's in
+// the header; on a live watch page it's next to the channel's own name (matched by channel id,
+// so counts of other channels shown on the page are never picked up).
+export function parseSubscribers(html, channelId) {
+  const h = String(html || '');
+  const canon = (h.match(/<link rel="canonical" href="([^"]+)"/) || [])[1] || '';
+  const NUM = '([\\d.,]+\\s?[KMB]?) subscribers?';
+  let m;
+  if (/watch\?v=/.test(canon)) {
+    const id = channelId.replace(/[^\w-]/g, '');
+    m = h.match(new RegExp(`"browseId":"${id}"[^{}]*\\}\\},"subscriberCountText":\\{"accessibility":\\{"accessibilityData":\\{"label":"[^"]*"\\}\\},"simpleText":"${NUM}"`));
+  } else if (canon.includes(`/channel/${channelId}`)) {
+    m = h.match(new RegExp(`"content":"${NUM}"`));
+  }
+  if (!m) return null;
+  const v = m[1].replace(/\s/g, '');
+  return /^\d[\d.,]*[KMB]?$/.test(v) ? v : null;
+}
+
 // Check every YouTube channel a member has; the first one that's live wins.
-async function checkYouTubeLive(member, fetcher, health) {
-  let sawOffline = false;
+// Every page is read either way, so each channel's subscriber count is picked up too.
+async function checkYouTubeLive(member, fetcher, health, subsById, subsHealth) {
+  let sawOffline = false, live = null;
   for (const ch of member.channels) {
     const res = await fetcher(youtubeLiveUrl(ch.id));
     const r = res.ok ? parseYouTubeLive(res.text, ch.id) : { status: 'unknown' };
     if (r.status === 'unknown') health.failed.push({ channel: ch.handle, status: res.status, error: res.error || 'unreadable' });
     else health.ok++;
-    if (r.status === 'live') return { status: 'live', url: `https://www.youtube.com/watch?v=${r.videoId}` };
+    if (!(ch.id in subsById)) {
+      const subs = res.ok ? parseSubscribers(res.text, ch.id) : null;
+      if (subs) { subsById[ch.id] = subs; subsHealth.ok++; }
+      else subsHealth.failed.push({ channel: ch.handle, status: res.status, error: res.error || 'count not found' });
+    }
+    if (r.status === 'live' && !live) live = { status: 'live', url: `https://www.youtube.com/watch?v=${r.videoId}` };
     if (r.status === 'offline') sawOffline = true;
     await sleep(250);
   }
+  if (live) return live;
   const main = member.channels[0];
   return { status: sawOffline ? 'offline' : 'unknown', url: main ? `https://www.youtube.com/${main.handle}/live` : null };
+}
+
+async function checkCoreSubscribers(channel, fetcher, subsById, subsHealth) {
+  const res = await fetcher(youtubeLiveUrl(channel.id));
+  const subs = res.ok ? parseSubscribers(res.text, channel.id) : null;
+  if (subs) { subsById[channel.id] = subs; subsHealth.ok++; }
+  else subsHealth.failed.push({ channel: channel.handle, status: res.status, error: res.error || 'count not found' });
 }
 
 // Turn per-platform results into one status, falling back to the last known value.
@@ -303,9 +337,13 @@ function daysSince(iso, nowIso) {
   return iso ? (Date.parse(nowIso) - Date.parse(iso)) / 86_400_000 : Infinity;
 }
 
-export function buildData({ config, videosById, liveByMember, prev, health, nowIso, corePage = null }) {
+export function buildData({ config, videosById, liveByMember, prev, health, nowIso, corePage = null, subsById = {} }) {
   const prevVideos = new Map();
-  const collectPrev = (ch) => { if (ch && ch.id && Array.isArray(ch.videos) && ch.videos.length) prevVideos.set(ch.id, ch.videos); };
+  const prevSubs = new Map();
+  const collectPrev = (ch) => {
+    if (ch && ch.id && Array.isArray(ch.videos) && ch.videos.length) prevVideos.set(ch.id, ch.videos);
+    if (ch && ch.id && ch.subs) prevSubs.set(ch.id, ch.subs);
+  };
   if (prev) {
     collectPrev(prev.core?.channel);
     for (const m of prev.members || []) for (const ch of m.channels || []) collectPrev(ch);
@@ -315,13 +353,15 @@ export function buildData({ config, videosById, liveByMember, prev, health, nowI
   const channelOut = (ch) => {
     const videos = videosById[ch.id] || prevVideos.get(ch.id) || [];
     const lastUpload = videos[0]?.published || null;
-    return { ...ch, url: `https://www.youtube.com/${ch.handle}`, videos, lastUpload, inactive: daysSince(lastUpload, nowIso) > inactiveAfter, fresh: Boolean(videosById[ch.id]) };
+    // Fresh count from this run, else last run's, else the number typed into the config.
+    const subs = subsById[ch.id] || prevSubs.get(ch.id) || ch.subs;
+    return { ...ch, subs, url: `https://www.youtube.com/${ch.handle}`, videos, lastUpload, inactive: daysSince(lastUpload, nowIso) > inactiveAfter, fresh: Boolean(videosById[ch.id]) };
   };
 
   return {
     schema: NEW_SCHEMA,
     generatedAt: nowIso,
-    site: config.site,
+    site: { ...config.site, subsUpdatedAt: Object.keys(subsById).length ? nowIso : (prev?.site?.subsUpdatedAt || null) },
     sources: health,
     core: (() => {
       const channel = channelOut(config.core.channel);
@@ -376,8 +416,10 @@ export async function run(argv = process.argv.slice(2), nowIso = new Date().toIS
     twitch: { ok: 0, failed: [] },
     kick: { ok: 0, failed: [] },
     youtubeLive: { ok: 0, failed: [] },
-    coreArchive: { ok: 0, failed: [] }
+    coreArchive: { ok: 0, failed: [] },
+    subscribers: { ok: 0, failed: [] }
   };
+  const subsById = {};
 
   const channelIds = [...new Set([config.core.channel.id, ...config.members.flatMap((m) => m.channels.map((c) => c.id))])];
   const limit = config.site.videosPerChannel ?? 9;
@@ -388,13 +430,14 @@ export async function run(argv = process.argv.slice(2), nowIso = new Date().toIS
     const checks = {};
     if (m.twitch) checks.Twitch = await checkTwitch(m.twitch, fetcher, health.twitch);
     if (m.kick) checks.Kick = await checkKick(m.kick, fetcher, health.kick);
-    if (m.channels.length) checks.YouTube = await checkYouTubeLive(m, fetcher, health.youtubeLive);
+    if (m.channels.length) checks.YouTube = await checkYouTubeLive(m, fetcher, health.youtubeLive, subsById, health.subscribers);
     const prevLive = prev?.members?.find((p) => p.id === m.id)?.live;
     liveByMember[m.id] = resolveLive(m, checks, prevLive, nowIso);
     await sleep(200);
   }
 
   const videosById = await collectYouTube(channelIds, fetcher, limit, health.youtube);
+  await checkCoreSubscribers(config.core.channel, fetcher, subsById, health.subscribers);
   const corePage = await collectCoreArchive(config.core.channel.id, fetcher, nowIso, health.coreArchive);
 
   for (const [name, h] of Object.entries(health)) {
@@ -402,7 +445,7 @@ export async function run(argv = process.argv.slice(2), nowIso = new Date().toIS
     h.lastSuccessAt = h.ok ? nowIso : (prevH?.lastSuccessAt || null);
   }
 
-  const data = buildData({ config, videosById, liveByMember, prev, health, nowIso, corePage });
+  const data = buildData({ config, videosById, liveByMember, prev, health, nowIso, corePage, subsById });
 
   const nothingWorked = Object.values(health).every((h) => !h.ok);
   if (nothingWorked && !prev) {

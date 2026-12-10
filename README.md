@@ -36,7 +36,7 @@ Everything lives in `config/members.json`. Edit it on github.com with the pencil
 
 | To… | Do this |
 |---|---|
-| Update subscriber counts | Change each channel's `subs`, then set `site.subsAsOf` to today's date. The site shows "as of" that date. |
+| Subscriber counts | Automatic: every update reads each channel's rounded count from its public YouTube page. The `subs` in the config is only a starting value used if a count can't be read. |
 | Add a YouTube channel | Add `{ "id": "UC…", "handle": "@name", "name": "…", "role": "…", "subs": 0 }` to that member's `channels`. The channel ID is in the page source of the channel, as `"channelId":"UC…"`. |
 | Add or fix a social link | Edit that member's `socials` list. Only `https://` links are shown. |
 | Change a profile picture | Replace the file in `site/assets/` and keep the same name. Square images, 200×200 or larger, look best. |
@@ -69,6 +69,7 @@ node --test test/collector.test.mjs     # run the tests
 | Twitch live | [decapi.me](https://decapi.me), a free public Twitch helper | No |
 | Kick live | Kick's public channel endpoint | No |
 | YouTube live | Each channel's public `youtube.com/channel/<id>/live` page | No |
+| Subscriber counts | Each channel's public `/live` page (already loaded for the live check) | No |
 | Every CORE group video | The CORE channel's public long-form uploads page (`youtube.com/playlist?list=UULF…`) | No |
 
 ### How fast "live" shows up
@@ -87,7 +88,7 @@ If a browser check fails (for example, a rate limit), the page quietly falls bac
 - **YouTube-only streams lag by about 10–20 minutes.** That check can only run in the GitHub job, which runs every 10 minutes at best and is sometimes late. Making it instant would need a small always-on helper (e.g. a free Cloudflare Worker) that the browser can call.
 - **The CORE uploads page isn't an official API either.** RSS only lists the latest 15 videos, so older CORE videos come from that page, with rounded view counts and dates ("2 months ago"). If it can't be read, the site keeps the last good list and still adds new uploads from RSS.
 - **YouTube's `/live` page isn't an official API.** If YouTube changes that page, the YouTube check reports "unknown" and the site falls back to Twitch/Kick status. It never shows someone as live by mistake.
-- **Subscriber counts are typed by hand.** YouTube doesn't publish them without an API key. The site labels them "as of" a date.
+- **Subscriber counts are YouTube's rounded numbers** (like "1.59M"), read from the same public channel pages the live check already loads, so they cost no extra requests and no API key. If a page can't be read, the last known count stays. If counts stop refreshing for 2+ days, the site labels them "as of" a date.
 - **Profile pictures are local files,** so they won't change when a creator updates theirs. Swap the file in `site/assets/` when that happens.
 - **Scheduled runs pause after 60 days without a commit.** GitHub does this on purpose; the keepalive workflow prevents it.
 

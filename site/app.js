@@ -251,7 +251,11 @@
     var collapsed = state.collapsed[m.id] || {};
     var chans = sortedChannels(m);
     var anyOpen = chans.some(function (c) { return !collapsed[c.id]; });
-    var asOf = state.data.site && state.data.site.subsAsOf ? ' (as of ' + new Date(state.data.site.subsAsOf + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ')' : '';
+    // Counts refresh with every update; only show a date if they've stopped refreshing (2+ days).
+    var site = state.data.site || {};
+    var subsDate = site.subsUpdatedAt ? new Date(site.subsUpdatedAt) : (site.subsAsOf ? new Date(site.subsAsOf + 'T12:00:00Z') : null);
+    var asOf = subsDate && !isNaN(subsDate) && (Date.now() - subsDate.getTime() > 2 * 86400000)
+      ? ' (as of ' + subsDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ')' : '';
 
     var profile = '<div class="profile' + (li.isLive ? ' live' : '') + '">' + avatar(m.avatar, m.name) +
       '<div class="profile-main"><div class="profile-name"><h1>' + esc(m.name) + '</h1><span class="profile-status">' + esc(li.text) + '</span></div>' +

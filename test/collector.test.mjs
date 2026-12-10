@@ -7,8 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   parseFeed, parseDecapiUptime, parseKickChannel, resolveLive, decodeEntities, parseYouTubeLive, youtubeLiveUrl,
-  longFormFeedUrl, validateConfig, run, parseUploadsPage, parseCompactNumber, agoToIso, buildArchive, uploadsPageUrl
-} from '../collector/collect.mjs';
+  longFormFeedUrl, validateConfig, run, parseUploadsPage, parseCompactNumber, agoToIso, buildArchive, uploadsPageUrl, parseSubscribers } from '../collector/collect.mjs';
 
 const config = JSON.parse(await readFile(new URL('../config/members.json', import.meta.url), 'utf8'));
 
@@ -124,8 +123,10 @@ test('full run: partial failures fall back to the previous data and never wipe i
     if (m.kick) await writeFile(join(fx, fixtureKey(`https://kick.com/api/v2/channels/${m.kick}`)), JSON.stringify({ slug: m.kick, livestream: m.id === 'lacy' ? { is_live: true } : null }));
     for (const c of m.channels) {
       const page = m.id === 'silky' && c === m.channels[0]
-        ? '<link rel="canonical" href="https://www.youtube.com/watch?v=SilkyLive01">"isLive":true'
-        : `<link rel="canonical" href="https://www.youtube.com/channel/${c.id}">`;
+        ? `<link rel="canonical" href="https://www.youtube.com/watch?v=SilkyLive01">"isLive":true"browseId":"${c.id}","canonicalBaseUrl":"/@x"}},"subscriberCountText":{"accessibility":{"accessibilityData":{"label":"412 thousand subscribers"}},"simpleText":"412K subscribers"`
+        : m.id === 'adapt' && c === m.channels[0]
+          ? `<link rel="canonical" href="https://www.youtube.com/channel/${c.id}">` // count missing: falls back
+          : `<link rel="canonical" href="https://www.youtube.com/channel/${c.id}">"content":"9.99M subscribers"`;
       await writeFile(join(fx, fixtureKey(youtubeLiveUrl(c.id))), page);
     }
   }
@@ -134,6 +135,7 @@ test('full run: partial failures fall back to the previous data and never wipe i
   const prevVideos = [{ id: 'oldvideo001', title: 'Kept from last run', published: '2026-12-01T00:00:00.000Z', views: 5 }];
   const prev = {
     schema: 1,
+    site: { subsUpdatedAt: '2026-12-01T00:00:00.000Z' },
     core: { channel: { id: config.core.channel.id, videos: [] } },
     members: config.members.map((m) => ({ id: m.id, channels: m.channels.map((c) => ({ id: c.id, videos: c.id === failing ? prevVideos : [] })) })),
     sources: {}
@@ -162,6 +164,26 @@ test('full run: partial failures fall back to the previous data and never wipe i
   // The uploads page wasn't available here, so the full archive falls back to the RSS videos.
   assert.equal(written.sources.coreArchive.failed.length, 1);
   assert.equal(written.core.channel.allVideos.length, 3);
+  // Subscriber counts: fresh where readable, config value where not.
+  assert.equal(silky.channels[0].subs, '412K');
+  assert.equal(adapt.channels[0].subs, config.members.find((m) => m.id === 'adapt').channels[0].subs);
+  assert.equal(adapt.channels[1].subs, '9.99M');
+  assert.equal(written.site.subsUpdatedAt, '2026-12-10T08:00:00.000Z');
+  assert.equal(written.sources.subscribers.failed.length, 2); // Adapt main + CORE (no page saved)
+});
+
+test('subscriber counts: channel header, live watch page, and never another channel', () => {
+  const id = 'UCabcdefghijklmnopqrstuv';
+  const header = `<link rel="canonical" href="https://www.youtube.com/channel/${id}">` +
+    `{"content":"1.59M subscribers"}...{"simpleText":"5.9M subscribers"}{"content":"2.1M subscribers"}`;
+  assert.equal(parseSubscribers(header, id), '1.59M');
+  const watch = `<link rel="canonical" href="https://www.youtube.com/watch?v=abc">` +
+    `"browseId":"UCotherchannelxxxxxxxxxx","canonicalBaseUrl":"/@o"}},"subscriberCountText":{"accessibility":{"accessibilityData":{"label":"9 million"}},"simpleText":"9M subscribers"` +
+    `"browseId":"${id}","canonicalBaseUrl":"/@me"}},"subscriberCountText":{"accessibility":{"accessibilityData":{"label":"488 thousand subscribers"}},"simpleText":"488K subscribers"`;
+  assert.equal(parseSubscribers(watch, id), '488K');
+  assert.equal(parseSubscribers(`<link rel="canonical" href="https://www.youtube.com/channel/UCsomeoneelse">{"content":"1M subscribers"}`, id), null);
+  assert.equal(parseSubscribers('', id), null);
+  assert.equal(parseSubscribers(`<link rel="canonical" href="https://www.youtube.com/channel/${id}">{"content":"1 subscriber"}`, id), '1');
 });
 
 test('CORE uploads page: reads every video with views and approximate dates', async () => {
