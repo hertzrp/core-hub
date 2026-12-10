@@ -416,7 +416,8 @@
       var next = {}; if (anyOpen) m.channels.forEach(function (ch) { next[ch.id] = true; });
       state.collapsed[m.id] = next; renderMember(m);
     } else if (action === 'social') {
-      var grpOpen = id in state.socialOpen ? state.socialOpen[id] : (id === state.filter);
+      // Same default as renderSocials: only a member's own page starts with its row open.
+      var grpOpen = id in state.socialOpen ? state.socialOpen[id] : (!!member(state.filter) && id === state.filter);
       state.socialOpen[id] = !grpOpen; renderSocials();
     }
   });

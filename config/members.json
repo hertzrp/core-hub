@@ -30,6 +30,11 @@
         "kind": "X",
         "handle": "@thecoreboys",
         "url": "https://x.com/thecoreboys"
+      },
+      {
+        "kind": "Patreon",
+        "handle": "CORE",
+        "url": "https://www.patreon.com/cw/CORE"
       }
     ]
   },
