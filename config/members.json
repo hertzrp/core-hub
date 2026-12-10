@@ -1,0 +1,161 @@
+{
+  "site": {
+    "title": "CORE",
+    "tagline": "Create. Own. Run Everything.",
+    "subsAsOf": "2026-12-09",
+    "inactiveAfterDays": 150,
+    "videosPerChannel": 9
+  },
+  "core": {
+    "name": "CORE",
+    "avatar": "assets/core.jpg",
+    "channel": { "id": "UC6H8_DvqnEp1tYEp10GzH0g", "handle": "@createownruneverything", "name": "CORE", "subs": "1.47M" },
+    "socials": [
+      { "kind": "YouTube", "handle": "@createownruneverything", "url": "https://www.youtube.com/@createownruneverything" },
+      { "kind": "TikTok", "handle": "@core", "url": "https://www.tiktok.com/@core" },
+      { "kind": "X", "handle": "@thecoreboys", "url": "https://x.com/thecoreboys" }
+    ]
+  },
+  "members": [
+    {
+      "id": "adapt",
+      "name": "Adapt",
+      "avatar": "assets/adapt.png",
+      "tagline": "Core House vlogs, IRL trips and late-night streams.",
+      "tags": ["Core House", "Vlogs", "Reacts"],
+      "twitch": "adapt",
+      "kick": null,
+      "channels": [
+        { "id": "UCi87kxosIT3wrnEA-mv4jWA", "handle": "@adapt", "name": "Adapt", "role": "Main", "subs": "5.95M" },
+        { "id": "UCJKdgzE45ucqAukhKr_6bxw", "handle": "@AdaptLive", "name": "Adapt Live", "role": "Live", "subs": "488K" }
+      ],
+      "socials": [
+        { "kind": "Twitch", "handle": "adapt", "url": "https://www.twitch.tv/adapt" },
+        { "kind": "X", "handle": "@FaZeAdapt", "url": "https://x.com/FaZeAdapt" },
+        { "kind": "Instagram", "handle": "thefazeadapt", "url": "https://www.instagram.com/thefazeadapt" },
+        { "kind": "TikTok", "handle": "@fazeadapt", "url": "https://www.tiktok.com/@fazeadapt" },
+        { "kind": "Snapchat", "handle": "AdaptAlex", "url": "https://www.snapchat.com/add/AdaptAlex" },
+        { "kind": "Discord", "handle": "adapt", "url": "https://discord.gg/adapt" }
+      ]
+    },
+    {
+      "id": "stableronaldo",
+      "name": "StableRonaldo",
+      "shortName": "Stable",
+      "avatar": "assets/stableronaldo.png",
+      "tagline": "Streams, reacts, and exotic cars on The Stable.",
+      "tags": ["Streams", "Cars", "Reacts"],
+      "twitch": "stableronaldo",
+      "kick": "stableronaldo",
+      "channels": [
+        { "id": "UCLldJScHWCtsFlfanYXS8nQ", "handle": "@StableRonaldoLive", "name": "Stable Ronaldo Live", "role": "Main", "subs": "1.59M" },
+        { "id": "UCav7eOwYM9Bwxlgnts0y74Q", "handle": "@StableRonaldoYT", "name": "Stable Ronaldo", "role": "Original", "subs": "1.17M" },
+        { "id": "UCTiWiQy8LVRVRsTERuow16w", "handle": "@TheStableYT", "name": "The Stable", "role": "Cars", "subs": "269K" },
+        { "id": "UCTWPP2qKNdc781NMVDGFAwg", "handle": "@StableRonaIdoMore", "name": "Stable Ronaldo More", "role": "Extras", "subs": "58.6K" }
+      ],
+      "socials": [
+        { "kind": "Twitch", "handle": "stableronaldo", "url": "https://www.twitch.tv/stableronaldo" },
+        { "kind": "Kick", "handle": "stableronaldo", "url": "https://kick.com/stableronaldo" },
+        { "kind": "X", "handle": "@StableRonaldo", "url": "https://x.com/StableRonaldo" },
+        { "kind": "Instagram", "handle": "stableronaldo", "url": "https://www.instagram.com/stableronaldo" },
+        { "kind": "TikTok", "handle": "@realstableronaldo", "url": "https://www.tiktok.com/@realstableronaldo" },
+        { "kind": "Snapchat", "handle": "stableronaldoo", "url": "https://www.snapchat.com/add/stableronaldoo" }
+      ]
+    },
+    {
+      "id": "lacy",
+      "name": "Lacy",
+      "avatar": "assets/lacy.png",
+      "tagline": "Fortnite, bike meets, and Fat & Fit with Marlon.",
+      "tags": ["Fortnite", "Bikes", "Fat & Fit"],
+      "twitch": "lacy",
+      "kick": "lacy",
+      "channels": [
+        { "id": "UCeoZXkaJDtdTHafgoZeDcAA", "handle": "@LacyHimself", "name": "Lacy", "role": "Main", "subs": "1.07M" },
+        { "id": "UC7qDQ-DAG_JcrMM8yZ4D8Bw", "handle": "@lacylive", "name": "Lacy Live", "role": "Live", "subs": "121K" },
+        { "id": "UCzQc-51EZc7B5eDQTKpX-fw", "handle": "@lacyvods", "name": "Lacy VODs", "role": "Full streams", "subs": "27.1K" },
+        { "id": "UCWkMFzQFOhCNsfdzU_dLyKA", "handle": "@FatnFit", "name": "Fat & Fit", "role": "Lacy + Marlon", "subs": "286K" }
+      ],
+      "socials": [
+        { "kind": "Twitch", "handle": "lacy", "url": "https://www.twitch.tv/lacy" },
+        { "kind": "Kick", "handle": "lacy", "url": "https://kick.com/lacy" },
+        { "kind": "X", "handle": "@LacyHimself", "url": "https://x.com/LacyHimself" },
+        { "kind": "Instagram", "handle": "lacy.himself", "url": "https://www.instagram.com/lacy.himself" },
+        { "kind": "TikTok", "handle": "@lacy", "url": "https://www.tiktok.com/@lacy" },
+        { "kind": "Snapchat", "handle": "lacy.himself", "url": "https://www.snapchat.com/add/lacy.himself" }
+      ]
+    },
+    {
+      "id": "marlon",
+      "name": "Marlon",
+      "avatar": "assets/marlon.png",
+      "tagline": "GTA marathons, IRL trips, and Fat & Fit with Lacy.",
+      "tags": ["GTA", "IRL", "Fat & Fit"],
+      "twitch": "marlon",
+      "kick": null,
+      "channels": [
+        { "id": "UC7RNjS5nGShmMSuMcVgUyjQ", "handle": "@Mar3LG", "name": "Marlon", "role": "Main", "subs": "1.73M" },
+        { "id": "UCvqrTz9MEd4UPseqJpckk_g", "handle": "@OtherSideOfMarlon", "name": "Other Side of Marlon", "role": "IRL", "subs": "166K" },
+        { "id": "UCSTR08UDFFDEVmyq88gxftQ", "handle": "@MarlonVODs", "name": "Marlon VODs", "role": "Full streams", "subs": "66.1K" },
+        { "id": "UCOSuNtXceGyDfgjMM06bE9g", "handle": "@MarlonReacts", "name": "Marlon Reacts", "role": "Reacts", "subs": "31.1K" },
+        { "id": "UCWkMFzQFOhCNsfdzU_dLyKA", "handle": "@FatnFit", "name": "Fat & Fit", "role": "Lacy + Marlon", "subs": "286K" }
+      ],
+      "socials": [
+        { "kind": "Twitch", "handle": "marlon", "url": "https://www.twitch.tv/marlon" },
+        { "kind": "X", "handle": "@Mar3lg", "url": "https://x.com/Mar3lg" },
+        { "kind": "Instagram", "handle": "marlon3lg", "url": "https://www.instagram.com/marlon3lg" },
+        { "kind": "TikTok", "handle": "@marlon3lg", "url": "https://www.tiktok.com/@marlon3lg" },
+        { "kind": "Snapchat", "handle": "marlonluga", "url": "https://www.snapchat.com/add/marlonluga" },
+        { "kind": "Discord", "handle": "Marlon server", "url": "https://discord.gg/eekQebu4uz" },
+        { "kind": "Website", "handle": "mar3lg.co", "url": "https://mar3lg.co" }
+      ]
+    },
+    {
+      "id": "jasontheween",
+      "name": "JasonTheWeen",
+      "shortName": "Jason",
+      "avatar": "assets/jasontheween.png",
+      "tagline": "IRL adventures with CORE and full-stream VODs.",
+      "tags": ["IRL", "Streams", "VODs"],
+      "twitch": "jasontheween",
+      "kick": "jasontheween",
+      "channels": [
+        { "id": "UCxoKaKMzulp6sfQGOhNJnzQ", "handle": "@JasonTheWeenie", "name": "JasonTheWeen", "role": "Main", "subs": "1.3M" },
+        { "id": "UClK4S3kGZN8YTiWA1MRaH0g", "handle": "@JasonTheWeenCIips", "name": "JasonTheWeen Live", "role": "Live", "subs": "415K" },
+        { "id": "UCWSZ569cfHihRN7boxLV74w", "handle": "@JasonTheWeenIRL", "name": "JasonTheWeen IRL", "role": "IRL", "subs": "302K" },
+        { "id": "UClrFCIeoqzXsxKjaapjNSAA", "handle": "@JasonTheWeenVOD", "name": "JasonTheWeen VODs", "role": "Full streams", "subs": "93.4K" }
+      ],
+      "socials": [
+        { "kind": "Twitch", "handle": "jasontheween", "url": "https://www.twitch.tv/jasontheween" },
+        { "kind": "Kick", "handle": "jasontheween", "url": "https://kick.com/jasontheween" },
+        { "kind": "X", "handle": "@jasontheween", "url": "https://x.com/jasontheween" },
+        { "kind": "X", "handle": "@jasondaweenie (alt)", "url": "https://x.com/jasondaweenie" },
+        { "kind": "Instagram", "handle": "jasontheween", "url": "https://www.instagram.com/jasontheween" },
+        { "kind": "TikTok", "handle": "@jasontheween", "url": "https://www.tiktok.com/@jasontheween" },
+        { "kind": "Reddit", "handle": "r/jasontheweenie", "url": "https://www.reddit.com/r/jasontheweenie" },
+        { "kind": "Discord", "handle": "jasontheween", "url": "https://discord.gg/jasontheween" }
+      ]
+    },
+    {
+      "id": "silky",
+      "name": "Silky",
+      "avatar": "assets/silky.png",
+      "tagline": "Streams, vlogs, and travel with the crew.",
+      "tags": ["Streams", "Vlogs", "Travel"],
+      "twitch": "silky",
+      "kick": "silky",
+      "channels": [
+        { "id": "UCsx2dUKBb5vAYuXq-bqlfuQ", "handle": "@SilkyLive", "name": "Silky Live", "role": "Main", "subs": "409K" },
+        { "id": "UC1_YgcD2KaEJNWx4pChJHyg", "handle": "@Silky2", "name": "Silky", "role": "Vlogs", "subs": "77K" }
+      ],
+      "socials": [
+        { "kind": "Twitch", "handle": "silky", "url": "https://www.twitch.tv/silky" },
+        { "kind": "Kick", "handle": "silky", "url": "https://kick.com/silky" },
+        { "kind": "X", "handle": "@SilkySzn", "url": "https://x.com/SilkySzn" },
+        { "kind": "Instagram", "handle": "silky.durag", "url": "https://www.instagram.com/silky.durag" },
+        { "kind": "Reddit", "handle": "r/Silkyy", "url": "https://www.reddit.com/r/Silkyy" },
+        { "kind": "Patreon", "handle": "SilkyWoo", "url": "https://www.patreon.com/SilkyWoo" }
+      ]
+    }
+  ]
+}

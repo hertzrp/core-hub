@@ -1,0 +1,397 @@
+// CORE hub front end. Reads data.json (written by the collector) and renders
+// the page. Everything shown from the data file is escaped before it is placed
+// in the page, and only https links are ever used.
+(function () {
+  'use strict';
+
+  var DATA_URL = 'data.json';
+  var REFRESH_MS = 60 * 1000;       // re-read data.json (videos, last-good live status)
+  var LIVE_CHECK_MS = 45 * 1000;    // ask Twitch/Kick directly from the browser
+  var LIVE_FRESH_MS = 3 * 60 * 1000; // a browser check is trusted for this long, then data.json takes over again
+  var PLATFORM_COLORS = {
+    YouTube: '#FF0000', Twitch: '#9146FF', Kick: '#3BD80F', X: '#8A8A92', Instagram: '#E1306C',
+    TikTok: '#25F4EE', Snapchat: '#F5E400', Discord: '#5865F2', Reddit: '#FF4500', Patreon: '#FF424D', Website: '#7A7A82'
+  };
+
+  // App-style icon tiles: brand color behind the platform's logo. The logos are SVG files in
+  // assets/icons/ (from the Simple Icons project, CC0), so they load from this site with no outside service.
+  var APP_ICONS = {
+    YouTube: ['youtube', '#FF0000'], Twitch: ['twitch', '#9146FF'], Kick: ['kick', '#53FC18'],
+    X: ['x', '#000000'], Instagram: ['instagram', 'linear-gradient(45deg,#F58529,#DD2A7B 50%,#8134AF 80%,#515BD4)'],
+    TikTok: ['tiktok', '#000000'], Snapchat: ['snapchat', '#FFFC00'], Discord: ['discord', '#5865F2'],
+    Reddit: ['reddit', '#FF4500'], Patreon: ['patreon', '#000000']
+  };
+  function appIcon(kind, cls) {
+    var a = APP_ICONS[kind] || ['website', 'linear-gradient(135deg,#0EA5E9,#6366F1)'];
+    return '<span class="app-icon' + (cls ? ' ' + cls : '') + '" style="background:' + a[1] + '" aria-hidden="true"><img src="assets/icons/' + a[0] + '.svg" alt="" width="14" height="14"></span>';
+  }
+
+  var state = {
+    data: null,
+    filter: 'core',
+    openPopover: null,
+    collapsed: {},   // channel rows the viewer rolled up, per creator view
+    socialOpen: {},  // social rows the viewer opened
+    liveNow: {},     // browser live checks: { memberId: { Twitch: {status, at}, Kick: {status, at} } }
+    error: null
+  };
+
+  // ---------- helpers ----------
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function safeUrl(u) { return /^https:\/\//i.test(String(u || '')) ? esc(u) : '#'; }
+  function safeAsset(u) { return /^assets\/[\w.-]+$/.test(String(u || '')) ? esc(u) : ''; }
+  function $(id) { return document.getElementById(id); }
+
+  function ago(iso) {
+    if (!iso) return '';
+    var s = (Date.now() - Date.parse(iso)) / 1000;
+    if (s < 60) return 'just now';
+    var units = [[31536000, 'y'], [2592000, 'mo'], [604800, 'w'], [86400, 'd'], [3600, 'h'], [60, 'm']];
+    for (var i = 0; i < units.length; i++) if (s >= units[i][0]) return Math.floor(s / units[i][0]) + units[i][1] + ' ago';
+    return 'just now';
+  }
+  function compact(n) {
+    if (n == null) return '';
+    if (n >= 1e9) return (n / 1e9).toFixed(1).replace(/\.0$/, '') + 'B';
+    if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M';
+    if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'K';
+    return String(n);
+  }
+  function subsToNumber(s) {
+    var n = parseFloat(s); if (isNaN(n)) return 0;
+    return n * (/M/i.test(s) ? 1e6 : /K/i.test(s) ? 1e3 : 1);
+  }
+  function isNew(iso) { return iso && Date.now() - Date.parse(iso) < 48 * 3600 * 1000; }
+  function totalSubs(member) {
+    var seen = {}, sum = 0;
+    member.channels.forEach(function (c) { if (!seen[c.id]) { seen[c.id] = 1; sum += subsToNumber(c.subs); } });
+    return compact(sum);
+  }
+  function avatar(src, name, cls) {
+    var a = safeAsset(src);
+    return '<span class="av ' + (cls || '') + '">' + (a ? '<img src="' + a + '" alt="" loading="lazy">' : esc((name || '?').charAt(0))) + '</span>';
+  }
+  function member(id) {
+    var ms = state.data ? state.data.members : [];
+    for (var i = 0; i < ms.length; i++) if (ms[i].id === id) return ms[i];
+    return null;
+  }
+
+  // ---------- live status ----------
+  function liveInfo(m) {
+    var live = m.live || { status: 'unknown', platforms: [] };
+    var on = (live.platforms || []).filter(function (p) { return p.status === 'live'; });
+    var text;
+    if (on.length > 1) text = 'Live on ' + on.map(function (p) { return p.platform; }).join(' + ');
+    else if (on.length === 1) text = 'Live on ' + on[0].platform;
+    else if (live.status === 'unknown') text = 'Status unavailable';
+    else if (live.lastLiveAt) text = 'Offline · last live ' + ago(live.lastLiveAt);
+    else text = 'Offline';
+    return { isLive: on.length > 0, on: on, text: text };
+  }
+
+  // ---------- render: streamer cards ----------
+  function renderStreamers() {
+    var d = state.data;
+    $('streamers').innerHTML = d.members.map(function (m) {
+      var li = liveInfo(m);
+      var multi = li.on.length > 1;
+      var main = m.channels[0];
+      var label = li.isLive ? (multi ? 'Choose where to watch ' + m.name : 'Watch ' + m.name + ' on ' + li.on[0].platform) : m.name + ' on YouTube';
+      var avInner = safeAsset(m.avatar) ? '<img src="' + safeAsset(m.avatar) + '" alt="">' : esc(m.name.charAt(0));
+      var icon = multi
+        ? '<button type="button" class="av card-av" data-action="popover" data-id="' + esc(m.id) + '" aria-haspopup="dialog" aria-expanded="' + (state.openPopover === m.id) + '" aria-label="' + esc(label) + '">' + avInner + '</button>'
+        : '<a class="av card-av" href="' + safeUrl(li.isLive ? li.on[0].url : main.url) + '" target="_blank" rel="noopener" aria-label="' + esc(label) + '">' + avInner + '</a>';
+      var badges = li.on.map(function (p) { return '<span class="badge">' + esc(p.platform.toUpperCase()) + '</span>'; }).join('');
+      var pop = multi && state.openPopover === m.id
+        ? '<div class="popover" role="dialog" aria-label="Choose where to watch ' + esc(m.name) + '"><div class="popover-head"><span>Live on ' + li.on.length + ' platforms</span><button type="button" class="popover-close" data-action="popover" data-id="' + esc(m.id) + '" aria-label="Close">×</button></div>' +
+          li.on.map(function (p) { return '<a class="watch" href="' + safeUrl(p.url) + '" target="_blank" rel="noopener">' + appIcon(p.platform) + 'Watch on ' + esc(p.platform) + '</a>'; }).join('') + '</div>'
+        : '';
+      return '<article class="card' + (li.isLive ? ' live' : '') + '">' + icon +
+        '<div class="card-text"><div class="card-name">' + esc(m.name) + '</div><div class="card-status">' + esc(multi ? 'Multistreaming' : li.text) + '</div></div>' +
+        (badges ? '<div class="badges">' + badges + '</div>' : '') + pop + '</article>';
+    }).join('');
+
+    var liveN = d.members.filter(function (m) { return liveInfo(m).isLive; }).length;
+    $('live-count').hidden = liveN === 0;
+    $('live-count-text').textContent = liveN ? liveN + ' LIVE NOW' : 'NOBODY LIVE';
+  }
+
+  // ---------- render: filter bar ----------
+  function renderFilters() {
+    var d = state.data;
+    var opts = [{ id: 'core', name: 'CORE', avatar: d.core.avatar }].concat(d.members.map(function (m) { return { id: m.id, name: m.name, label: m.shortName || m.name, avatar: m.avatar }; }));
+    $('filters').innerHTML = opts.map(function (o) {
+      var on = state.filter === o.id;
+      return '<button type="button" role="tab" class="tab" title="' + esc(o.name) + '" aria-selected="' + on + '" data-action="filter" data-id="' + esc(o.id) + '">' +
+        avatar(o.avatar, o.name) + '<span class="tab-label"><span class="name-full">' + esc(o.name) + '</span><span class="name-short" aria-hidden="true">' + esc(o.label || o.name) + '</span></span></button>';
+    }).join('');
+  }
+
+  // ---------- render: videos ----------
+  function videoCard(v, channel, av, showChannel) {
+    var meta = (showChannel ? esc(channel.name) + ' · ' : '') + (v.views != null ? compact(v.views) + ' views · ' : '') + ago(v.published);
+    return '<a class="vid" href="https://www.youtube.com/watch?v=' + encodeURIComponent(v.id) + '" target="_blank" rel="noopener">' +
+      '<div class="thumb"><img src="https://i.ytimg.com/vi/' + encodeURIComponent(v.id) + '/mqdefault.jpg" alt="" loading="lazy" width="320" height="180">' +
+      (isNew(v.published) ? '<span class="new">NEW</span>' : '') + '</div>' +
+      (av ? '<div class="vid-row">' + av + '<div><div class="vid-title">' + esc(v.title) + '</div><div class="vid-meta">' + meta + '</div></div></div>'
+          : '<div class="vid-title">' + esc(v.title) + '</div><div class="vid-meta">' + meta + '</div>') + '</a>';
+  }
+
+  function renderCore() {
+    var c = state.data.core;
+    var vids = c.channel.videos || [];
+    var av = avatar(c.avatar, 'CORE');
+    $('feed').innerHTML = '<h1 class="section-title">Latest from CORE</h1><p class="section-note">Group videos from the CORE channel · newest first</p>' +
+      (vids.length ? '<div class="grid">' + vids.map(function (v) { return videoCard(v, c.channel, av, true); }).join('') + '</div>'
+                   : '<p class="notice">Videos will appear here after the next update.</p>');
+  }
+
+  function sortedChannels(m) {
+    return m.channels.slice().sort(function (a, b) {
+      return (a.inactive - b.inactive) || (subsToNumber(b.subs) - subsToNumber(a.subs));
+    });
+  }
+
+  function renderMember(m) {
+    var li = liveInfo(m);
+    var collapsed = state.collapsed[m.id] || {};
+    var chans = sortedChannels(m);
+    var anyOpen = chans.some(function (c) { return !collapsed[c.id]; });
+    var asOf = state.data.site && state.data.site.subsAsOf ? ' (as of ' + new Date(state.data.site.subsAsOf + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ')' : '';
+
+    var profile = '<div class="profile' + (li.isLive ? ' live' : '') + '">' + avatar(m.avatar, m.name) +
+      '<div class="profile-main"><div class="profile-name"><h1>' + esc(m.name) + '</h1><span class="profile-status">' + esc(li.text) + '</span></div>' +
+      '<p class="profile-tagline">' + esc(m.tagline) + '</p><div class="tags">' + (m.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div></div>' +
+      '<div class="stats"><div><div class="stat-num">' + totalSubs(m) + '</div><div class="stat-label">YouTube subscribers' + esc(asOf) + '</div></div>' +
+      '<div><div class="stat-num">' + m.channels.length + '</div><div class="stat-label">channels</div></div></div></div>';
+
+    var rows = chans.map(function (c) {
+      var open = !collapsed[c.id];
+      var vids = (c.videos || []).slice(0, 5);
+      var last = c.lastUpload ? 'last upload ' + ago(c.lastUpload) : 'no uploads found yet';
+      return '<div class="row"><div class="row-head">' +
+        '<button type="button" class="row-toggle" data-action="row" data-id="' + esc(c.id) + '" aria-expanded="' + open + '">' + avatar(m.avatar, c.name) +
+        '<span class="row-text"><span class="row-name">' + esc(c.name) + '<span class="chip">' + esc(c.role) + '</span>' + (c.inactive ? '<span class="chip inactive">Inactive</span>' : '') + '</span>' +
+        '<span class="row-meta">' + esc(c.handle) + ' · ' + esc(c.subs) + ' subscribers · ' + esc(last) + '</span></span><span class="chev" aria-hidden="true"></span></button>' +
+        '<a class="visit" href="' + safeUrl(c.url) + '" target="_blank" rel="noopener">Visit channel</a></div>' +
+        (open ? (vids.length ? '<div class="row-body">' + vids.map(function (v) { return videoCard(v, c, null, false); }).join('') + '</div>' : '<p class="empty">No long-form videos yet.</p>') : '') +
+        '</div>';
+    }).join('');
+
+    $('feed').innerHTML = profile + '<div class="rows-head"><h2>Every channel</h2><button type="button" class="ghost-btn" data-action="all">' + (anyOpen ? 'Collapse all' : 'Expand all') + '</button></div><div class="rows">' + rows + '</div>';
+  }
+
+  // ---------- render: socials ----------
+  function renderSocials() {
+    var d = state.data;
+    var m = member(state.filter);
+    var groups = m ? [{ id: m.id, name: m.name, avatar: m.avatar, links: m.socials, def: true }]
+      : [{ id: 'core', name: 'CORE', avatar: d.core.avatar, links: d.core.socials, def: false }].concat(d.members.map(function (x) { return { id: x.id, name: x.name, avatar: x.avatar, links: x.socials, def: false }; }));
+    var html = '<h2>' + (m ? 'Find ' + esc(m.name) + ' everywhere' : 'Follow CORE everywhere') + '</h2><p class="section-note">' + (m ? 'Every stream, social and community link in one place.' : 'Open a name to see every stream, social and community link.') + '</p><div class="social-list">';
+    html += groups.map(function (g) {
+      var open = g.id in state.socialOpen ? state.socialOpen[g.id] : g.def;
+      var kinds = []; (g.links || []).forEach(function (l) { if (kinds.indexOf(l.kind) < 0) kinds.push(l.kind); });
+      return '<div class="social-row"><button type="button" class="social-head" data-action="social" data-id="' + esc(g.id) + '" aria-expanded="' + open + '">' + avatar(g.avatar, g.name) +
+        '<span class="row-text"><span class="row-name">' + esc(g.name) + '</span><span class="row-meta">' + (g.links || []).length + ' links · ' + esc(kinds.join(', ')) + '</span></span>' +
+        '<span class="dots" aria-hidden="true">' + (g.links || []).map(function (l) { return appIcon(l.kind, 'app-icon-sm'); }).join('') + '</span><span class="chev" aria-hidden="true"></span></button>' +
+        (open ? '<div class="pills">' + (g.links || []).map(function (l) {
+          return '<a class="pill" href="' + safeUrl(l.url) + '" target="_blank" rel="noopener">' + appIcon(l.kind) + '<strong>' + esc(l.kind) + '</strong><span class="pill-handle">' + esc(l.handle) + '</span></a>';
+        }).join('') + '</div>' : '') + '</div>';
+    }).join('');
+    $('socials').innerHTML = html + '</div>';
+  }
+
+  function renderFreshness() {
+    var d = state.data;
+    var stale = Date.now() - Date.parse(d.generatedAt) > 60 * 60 * 1000;
+    $('freshness').textContent = (stale ? 'Data may be out of date · last updated ' : 'Updated ') + ago(d.generatedAt);
+  }
+
+  function render() {
+    if (!state.data) {
+      $('feed').innerHTML = state.error ? '<p class="notice">' + esc(state.error) + '</p>' : '<div class="grid">' + new Array(7).join('<div class="skel" style="aspect-ratio:16/12"></div>') + '</div>';
+      return;
+    }
+    if (state.filter !== 'core' && !member(state.filter)) state.filter = 'core';
+    renderStreamers();
+    renderFilters();
+    if (state.filter === 'core') renderCore(); else renderMember(member(state.filter));
+    renderSocials();
+    renderFreshness();
+  }
+
+
+  // ---------- live checks straight from the browser ----------
+  // The GitHub job only runs every ~10 minutes, so each visitor's browser also asks
+  // Twitch (via decapi.me) and Kick directly. Those answers win while they're fresh;
+  // if a check fails, the page quietly falls back to the status in data.json.
+  function parseDecapi(t) {
+    t = String(t || '').trim();
+    if (/ is offline$/i.test(t)) return 'offline';
+    if (/^\d+ (second|minute|hour|day)s?\b/i.test(t)) return 'live';
+    return null;
+  }
+  function parseKick(t) {
+    try {
+      var j = JSON.parse(t);
+      if (!j || typeof j !== 'object' || !('livestream' in j)) return null;
+      return j.livestream && j.livestream.is_live ? 'live' : 'offline';
+    } catch (e) { return null; }
+  }
+  function fetchText(url) {
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 8000);
+    return fetch(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .catch(function () { return ''; })
+      .then(function (t) { clearTimeout(timer); return t; });
+  }
+  function recordLive(id, platform, status) {
+    if (!status) return;
+    (state.liveNow[id] = state.liveNow[id] || {})[platform] = { status: status, at: Date.now() };
+  }
+  var checking = false;
+  function checkLive() {
+    if (checking || !state.data || document.hidden) return;
+    checking = true;
+    var jobs = [];
+    state.data.members.forEach(function (m) {
+      if (m.twitch) jobs.push(fetchText('https://decapi.me/twitch/uptime/' + encodeURIComponent(m.twitch)).then(function (t) { recordLive(m.id, 'Twitch', parseDecapi(t)); }));
+      if (m.kick) jobs.push(fetchText('https://kick.com/api/v2/channels/' + encodeURIComponent(m.kick)).then(function (t) { recordLive(m.id, 'Kick', parseKick(t)); }));
+    });
+    Promise.all(jobs).then(function () {
+      checking = false;
+      if (state.data) { applyLiveNow(); renderStreamers(); if (state.filter !== 'core') renderMember(member(state.filter)); }
+    });
+  }
+  // Merge fresh browser checks into the live status from data.json.
+  function applyLiveNow() {
+    var now = Date.now();
+    state.data.members.forEach(function (m) {
+      var seen = state.liveNow[m.id];
+      if (!seen || !m.live) return;
+      var any = false;
+      (m.live.platforms || []).forEach(function (p) {
+        var c = seen[p.platform];
+        if (c && now - c.at < LIVE_FRESH_MS) { p.status = c.status; p.checkedAt = new Date(c.at).toISOString(); any = true; }
+      });
+      if (!any) return;
+      var statuses = m.live.platforms.map(function (p) { return p.status; });
+      var wasLive = m.live.status === 'live';
+      m.live.status = statuses.indexOf('live') >= 0 ? 'live' : statuses.indexOf('offline') >= 0 ? 'offline' : 'unknown';
+      if (wasLive && m.live.status === 'offline') m.live.lastLiveAt = new Date(now).toISOString();
+    });
+  }
+
+  // ---------- data loading ----------
+  function load() {
+    return fetch(DATA_URL + '?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (j) {
+        if (!j || !Array.isArray(j.members) || !j.core) throw new Error('bad data');
+        state.data = j; state.error = null; applyLiveNow(); render();
+      })
+      .catch(function () {
+        // Keep showing what we already have; only show a message if there is nothing yet.
+        if (!state.data) { state.error = 'Could not load the latest data. Trying again in a minute.'; render(); }
+      });
+  }
+
+  // ---------- events ----------
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-action]');
+    if (!el) {
+      if (state.openPopover && !e.target.closest('.popover')) { state.openPopover = null; renderStreamers(); }
+      return;
+    }
+    var id = el.getAttribute('data-id');
+    var action = el.getAttribute('data-action');
+    if (action === 'popover') { state.openPopover = state.openPopover === id ? null : id; renderStreamers(); }
+    else if (action === 'filter') { setFilter(id, true); }
+    else if (action === 'row') {
+      var c = state.collapsed[state.filter] = state.collapsed[state.filter] || {};
+      c[id] = !c[id]; renderMember(member(state.filter));
+    } else if (action === 'all') {
+      var m = member(state.filter); var cur = state.collapsed[m.id] || {};
+      var anyOpen = m.channels.some(function (ch) { return !cur[ch.id]; });
+      var next = {}; if (anyOpen) m.channels.forEach(function (ch) { next[ch.id] = true; });
+      state.collapsed[m.id] = next; renderMember(m);
+    } else if (action === 'social') {
+      var grpOpen = id in state.socialOpen ? state.socialOpen[id] : (id === state.filter);
+      state.socialOpen[id] = !grpOpen; renderSocials();
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && state.openPopover) { state.openPopover = null; renderStreamers(); }
+  });
+
+  function setFilter(id, push) {
+    state.filter = id; state.socialOpen = {};
+    if (push) history.replaceState(null, '', '#' + id);
+    render();
+  }
+  window.addEventListener('hashchange', function () { setFilter((location.hash || '#core').slice(1).toLowerCase(), false); });
+
+  // theme
+  function applyThemeLabel() {
+    var dark = document.documentElement.dataset.theme === 'dark';
+    $('theme-label').textContent = dark ? 'Light mode' : 'Dark mode';
+    $('theme-toggle').setAttribute('aria-pressed', String(dark));
+  }
+  $('theme-toggle').addEventListener('click', function () {
+    var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('core-theme', next); } catch (e) {}
+    applyThemeLabel();
+  });
+
+  // ---------- compact filter bar while scrolling ----------
+  // Once the bar sticks to the top, names hide and only pictures show. The bar's lost height
+  // is added back as margin so the content underneath doesn't jump.
+  function setupStickyFilters() {
+    var bar = $('filters'), sentinel = $('filters-sentinel'), feed = $('feed');
+    if (!bar || !sentinel || !feed) return;
+    // Checked on every scroll (once per frame) rather than with an observer: a fast scroll in a
+    // short window can jump right past the trigger point, and an observer would never notice.
+    function update() {
+      var stuck = sentinel.getBoundingClientRect().top < 8;
+      if (stuck === bar.classList.contains('stuck')) return;
+      // Measure the collapsed height with animations off, then animate the bar and the space
+      // above the videos together, so the page content doesn't jump. (The space goes on the
+      // videos, not the bar's margin, so the bar still stops exactly where the videos end.)
+      bar.classList.add('no-anim');
+      bar.classList.remove('stuck');
+      var full = bar.offsetHeight;
+      bar.classList.add('stuck');
+      var small = bar.offsetHeight;
+      bar.classList.toggle('stuck', !stuck);
+      void bar.offsetHeight;
+      bar.classList.remove('no-anim');
+      bar.classList.toggle('stuck', stuck);
+      feed.style.paddingTop = stuck ? (22 + full - small) + 'px' : '';
+    }
+    var queued = false;
+    function onScroll() { if (!queued) { queued = true; requestAnimationFrame(function () { queued = false; update(); }); } }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    update();
+  }
+
+  // ---------- start ----------
+  state.filter = (location.hash || '#core').slice(1).toLowerCase() || 'core';
+  applyThemeLabel();
+  render();
+  setupStickyFilters();
+  // A thumbnail that fails to load leaves a clean placeholder instead of a broken-image icon.
+  document.addEventListener('error', function (e) { var t = e.target; if (t && t.tagName === 'IMG') t.classList.add('broken'); }, true);
+  load().then(checkLive);
+  setInterval(function () { if (!document.hidden) load(); }, REFRESH_MS);
+  setInterval(checkLive, LIVE_CHECK_MS);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load().then(checkLive); });
+  setInterval(function () { if (state.data) renderFreshness(); }, 30 * 1000);
+})();

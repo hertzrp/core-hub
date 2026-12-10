@@ -1,0 +1,25 @@
+# GitHub pauses scheduled workflows in a repository with no activity for 60 days.
+# This makes one tiny commit on the 1st of each month so the updates never stop.
+name: Keep schedule alive
+
+on:
+  schedule:
+    - cron: "17 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record a heartbeat
+        run: |
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/heartbeat
+          git config user.name "core-hub-bot"
+          git config user.email "core-hub-bot@users.noreply.github.com"
+          git add .github/heartbeat
+          git commit -m "Keep scheduled updates running"
+          git push

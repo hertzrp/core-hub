@@ -1,0 +1,10 @@
+# Original image uploads (the site uses the copies in site/assets)
+Images/
+
+# Leftovers and OS/editor files
+*.zip
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp

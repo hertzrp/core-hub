@@ -1,0 +1,162 @@
+// Tests for the collector. Run with: node --test test/collector.test.mjs
+// Uses saved copies of real responses (fixtures), so it needs no network.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  parseFeed, parseDecapiUptime, parseKickChannel, resolveLive, decodeEntities, parseYouTubeLive, youtubeLiveUrl,
+  longFormFeedUrl, validateConfig, run
+} from '../collector/collect.mjs';
+
+const config = JSON.parse(await readFile(new URL('../config/members.json', import.meta.url), 'utf8'));
+
+// A trimmed copy of a real long-form feed (Stable Ronaldo More, Dec 2026).
+function feedFor(channelId, titles, startIso = '2026-12-09T20:24:44+00:00') {
+  const entries = titles.map((t, i) => {
+    const published = new Date(Date.parse(startIso) - i * 86_400_000).toISOString().replace('.000Z', '+00:00');
+    const vid = (channelId.slice(2, 8) + 'v' + i).padEnd(11, 'x').slice(0, 11);
+    return `<entry>
+  <id>yt:video:${vid}</id>
+  <yt:videoId>${vid}</yt:videoId>
+  <yt:channelId>${channelId}</yt:channelId>
+  <title>${t}</title>
+  <published>${published}</published>
+  <media:group>
+   <media:thumbnail url="https://i3.ytimg.com/vi/${vid}/hqdefault.jpg" width="480" height="360"/>
+   <media:description>desc &amp; more</media:description>
+   <media:community><media:statistics views="${17209 + i}"/></media:community>
+  </media:group>
+ </entry>`;
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+ <yt:channelId>${channelId}</yt:channelId>
+ <title>Videos</title>
+ ${entries.join('\n')}
+</feed>`;
+}
+
+const fixtureKey = (url) => url.replace(/^https?:\/\//, '').replace(/[^a-zA-Z0-9]+/g, '_');
+
+test('parses a real-shaped feed, decodes titles, sorts newest first', () => {
+  const xml = feedFor('UCTWPP2qKNdc781NMVDGFAwg', ['I Went $5,000,000 Exotic Car Shopping!', 'Annoying CORE &amp; Friends For 25 Minutes..']);
+  const v = parseFeed(xml, 9);
+  assert.equal(v.length, 2);
+  assert.equal(v[0].title, 'I Went $5,000,000 Exotic Car Shopping!');
+  assert.equal(v[1].title, 'Annoying CORE & Friends For 25 Minutes..');
+  assert.equal(v[0].views, 17209);
+  assert.ok(Date.parse(v[0].published) > Date.parse(v[1].published));
+});
+
+test('rejects things that are not feeds and skips broken entries', () => {
+  assert.equal(parseFeed('<html>blocked</html>', 9), null);
+  assert.equal(parseFeed('', 9), null);
+  const broken = '<feed><entry><title>no id</title></entry></feed>';
+  assert.deepEqual(parseFeed(broken, 9), []);
+});
+
+test('long-form feed url uses the UULF playlist', () => {
+  assert.equal(longFormFeedUrl('UC6H8_DvqnEp1tYEp10GzH0g'), 'https://www.youtube.com/feeds/videos.xml?playlist_id=UULF6H8_DvqnEp1tYEp10GzH0g');
+});
+
+test('reads decapi Twitch answers', () => {
+  assert.equal(parseDecapiUptime('lacy is offline'), 'offline');
+  assert.equal(parseDecapiUptime('2 hours, 5 minutes, 3 seconds'), 'live');
+  assert.equal(parseDecapiUptime('1 minute, 2 seconds'), 'live');
+  assert.equal(parseDecapiUptime('User not found: nobody'), 'unknown');
+  assert.equal(parseDecapiUptime('Too Many Requests'), 'unknown');
+  assert.equal(parseDecapiUptime(''), 'unknown');
+});
+
+test('reads Kick channel answers', () => {
+  assert.equal(parseKickChannel(JSON.stringify({ slug: 'lacy', livestream: null })), 'offline');
+  assert.equal(parseKickChannel(JSON.stringify({ slug: 'lacy', livestream: { is_live: true } })), 'live');
+  assert.equal(parseKickChannel('<html>Just a moment...</html>'), 'unknown');
+  assert.equal(parseKickChannel(JSON.stringify({ error: 'nope' })), 'unknown');
+});
+
+test('YouTube /live page: live, offline, upcoming and unreadable', () => {
+  const id = 'UCabc';
+  const live = '<link rel="canonical" href="https://www.youtube.com/watch?v=4t4AQ15yj1M">..."videoDetails":{"videoId":"4t4AQ15yj1M","isLive":true}';
+  assert.deepEqual(parseYouTubeLive(live, id), { status: 'live', videoId: '4t4AQ15yj1M' });
+  assert.equal(parseYouTubeLive('<link rel="canonical" href="https://www.youtube.com/channel/UCabc">', id).status, 'offline');
+  assert.equal(parseYouTubeLive('<link rel="canonical" href="https://www.youtube.com/watch?v=4t4AQ15yj1M">"isUpcoming":true', id).status, 'offline');
+  assert.equal(parseYouTubeLive('<html>Before you continue to YouTube</html>', id).status, 'unknown');
+});
+
+test('a failed live check keeps the last known status for 15 minutes, then says unknown', () => {
+  const m = { twitch: 'lacy', kick: 'lacy' };
+  const prev = { status: 'live', lastLiveAt: '2026-12-10T07:00:00Z', platforms: [{ platform: 'Twitch', status: 'live', checkedAt: '2026-12-10T07:00:00Z' }] };
+  const soon = resolveLive(m, { Twitch: 'unknown', Kick: 'offline' }, prev, '2026-12-10T07:10:00Z');
+  assert.equal(soon.status, 'live');
+  const late = resolveLive(m, { Twitch: 'unknown', Kick: 'offline' }, prev, '2026-12-10T07:30:00Z');
+  assert.equal(late.platforms.find((p) => p.platform === 'Twitch').status, 'unknown');
+  assert.equal(late.status, 'offline'); // Kick confirmed offline, so the member shows offline
+  assert.equal(resolveLive(m, { Twitch: 'unknown', Kick: 'unknown' }, prev, '2026-12-10T07:30:00Z').status, 'unknown');
+  assert.equal(late.lastLiveAt, '2026-12-10T07:00:00Z');
+});
+
+test('multistream shows both platforms', () => {
+  const r = resolveLive({ twitch: 'lacy', kick: 'lacy' }, { Twitch: 'live', Kick: 'live' }, null, '2026-12-10T07:00:00Z');
+  assert.equal(r.status, 'live');
+  assert.deepEqual(r.platforms.map((p) => p.url), ['https://www.twitch.tv/lacy', 'https://kick.com/lacy']);
+});
+
+test('entity decoding', () => {
+  assert.equal(decodeEntities('Kai &amp; Friends &#39;24 &#x1F525;'), "Kai & Friends '24 \u{1F525}");
+});
+
+test('the member list is valid', () => {
+  assert.deepEqual(validateConfig(config), []);
+});
+
+test('full run: partial failures fall back to the previous data and never wipe it', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'corehub-'));
+  const fx = join(dir, 'fx');
+  await (await import('node:fs/promises')).mkdir(fx);
+  const ids = [...new Set([config.core.channel.id, ...config.members.flatMap((m) => m.channels.map((c) => c.id))])];
+  const failing = ids[1]; // this channel's feed will be missing
+  for (const id of ids) if (id !== failing) await writeFile(join(fx, fixtureKey(longFormFeedUrl(id))), feedFor(id, ['Video A', 'Video B', 'Video C']));
+  for (const m of config.members) {
+    if (m.twitch) await writeFile(join(fx, fixtureKey(`https://decapi.me/twitch/uptime/${m.twitch}`)), m.id === 'lacy' ? '1 hour, 2 minutes' : `${m.twitch} is offline`);
+    if (m.kick) await writeFile(join(fx, fixtureKey(`https://kick.com/api/v2/channels/${m.kick}`)), JSON.stringify({ slug: m.kick, livestream: m.id === 'lacy' ? { is_live: true } : null }));
+    for (const c of m.channels) {
+      const page = m.id === 'silky' && c === m.channels[0]
+        ? '<link rel="canonical" href="https://www.youtube.com/watch?v=SilkyLive01">"isLive":true'
+        : `<link rel="canonical" href="https://www.youtube.com/channel/${c.id}">`;
+      await writeFile(join(fx, fixtureKey(youtubeLiveUrl(c.id))), page);
+    }
+  }
+  // Previous data has videos for the failing channel.
+  const prevPath = join(dir, 'prev.json');
+  const prevVideos = [{ id: 'oldvideo001', title: 'Kept from last run', published: '2026-12-01T00:00:00.000Z', views: 5 }];
+  const prev = {
+    schema: 1,
+    core: { channel: { id: config.core.channel.id, videos: [] } },
+    members: config.members.map((m) => ({ id: m.id, channels: m.channels.map((c) => ({ id: c.id, videos: c.id === failing ? prevVideos : [] })) })),
+    sources: {}
+  };
+  await writeFile(prevPath, JSON.stringify(prev));
+
+  const out = join(dir, 'data.json');
+  const data = await run(['--out', out, '--fixtures', fx, '--previous', prevPath], '2026-12-10T08:00:00.000Z');
+  assert.ok(data, 'run produced data');
+  const written = JSON.parse(await readFile(out, 'utf8'));
+  const allChannels = written.members.flatMap((m) => m.channels);
+  const kept = allChannels.find((c) => c.id === failing);
+  assert.equal(kept.videos[0].title, 'Kept from last run');
+  assert.equal(kept.fresh, false);
+  assert.equal(written.sources.youtube.failed.length, 1);
+  const lacy = written.members.find((m) => m.id === 'lacy');
+  assert.equal(lacy.live.status, 'live');
+  assert.equal(lacy.live.platforms.filter((p) => p.status === 'live').length, 2);
+  const adapt = written.members.find((m) => m.id === 'adapt');
+  assert.equal(adapt.live.status, 'offline');
+  const silky = written.members.find((m) => m.id === 'silky');
+  assert.equal(silky.live.status, 'live');
+  const yt = silky.live.platforms.find((p) => p.platform === 'YouTube');
+  assert.equal(yt.url, 'https://www.youtube.com/watch?v=SilkyLive01');
+  assert.equal(written.core.channel.videos.length, 3);
+});

@@ -1,0 +1,57 @@
+# Collects the latest videos and live status, then publishes the site to GitHub Pages.
+# Runs every 10 minutes, on every push to main, and on demand (Actions tab > Run workflow).
+name: Update CORE hub
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Never run two updates at once; a new run waits for the current one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check the collector
+        run: node --test test/collector.test.mjs
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Collect videos and live status
+        run: node collector/collect.mjs --out site/data.json
+        env:
+          # The data file currently on the live site; used as the fallback when a source fails.
+          PREVIOUS_DATA_URL: ${{ steps.pages.outputs.base_url }}/data.json
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
