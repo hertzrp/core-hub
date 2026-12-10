@@ -149,7 +149,10 @@
     var c = state.data.core;
     var vids = c.channel.videos || [];
     var av = avatar(c.avatar, 'CORE');
-    $('feed').innerHTML = '<h1 class="section-title">Latest from CORE</h1><p class="section-note">Group videos from the CORE channel · newest first</p>' +
+    var head = '<div class="core-head">' + av +
+      '<div class="core-head-text"><h1 class="section-title">Latest from CORE</h1><p class="section-note">Group videos from the CORE channel · newest first</p></div>' +
+      '<a class="visit-btn" href="' + safeUrl(c.channel.url) + '" target="_blank" rel="noopener" aria-label="Visit the CORE channel on YouTube">' + appIcon('YouTube', 'app-icon-sm') + 'Visit channel</a></div>';
+    $('feed').innerHTML = head +
       (vids.length ? '<div class="grid">' + vids.map(function (v) { return videoCard(v, c.channel, av, true); }).join('') + '</div>'
                    : '<p class="notice">Videos will appear here after the next update.</p>');
   }
