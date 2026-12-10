@@ -101,11 +101,14 @@
       var li = liveInfo(m);
       var multi = li.on.length > 1;
       var main = m.channels[0];
-      var label = li.isLive ? (multi ? 'Choose where to watch ' + m.name : 'Watch ' + m.name + ' on ' + li.on[0].platform) : m.name + ' on YouTube';
+      // When offline, the picture links to their Twitch channel (falls back to YouTube if they have none).
+      var offUrl = m.twitch ? 'https://www.twitch.tv/' + encodeURIComponent(m.twitch) : main.url;
+      var offPlatform = m.twitch ? 'Twitch' : 'YouTube';
+      var label = li.isLive ? (multi ? 'Choose where to watch ' + m.name : 'Watch ' + m.name + ' on ' + li.on[0].platform) : m.name + ' on ' + offPlatform;
       var avInner = safeAsset(m.avatar) ? '<img src="' + safeAsset(m.avatar) + '" alt="">' : esc(m.name.charAt(0));
       var icon = multi
         ? '<button type="button" class="av card-av" data-action="popover" data-id="' + esc(m.id) + '" aria-haspopup="dialog" aria-expanded="' + (state.openPopover === m.id) + '" aria-label="' + esc(label) + '">' + avInner + '</button>'
-        : '<a class="av card-av" href="' + safeUrl(li.isLive ? li.on[0].url : main.url) + '" target="_blank" rel="noopener" aria-label="' + esc(label) + '">' + avInner + '</a>';
+        : '<a class="av card-av" href="' + safeUrl(li.isLive ? li.on[0].url : offUrl) + '" target="_blank" rel="noopener" aria-label="' + esc(label) + '">' + avInner + '</a>';
       var badges = li.on.map(function (p) { return '<span class="badge">' + esc(p.platform.toUpperCase()) + '</span>'; }).join('');
       var pop = multi && state.openPopover === m.id
         ? '<div class="popover" role="dialog" aria-label="Choose where to watch ' + esc(m.name) + '"><div class="popover-head"><span>Live on ' + li.on.length + ' platforms</span><button type="button" class="popover-close" data-action="popover" data-id="' + esc(m.id) + '" aria-label="Close">×</button></div>' +
