@@ -226,6 +226,8 @@ body { font-size: 14px; }
 .app-icon img.broken { visibility: hidden; }
 .app-icon-sm { width: 16px; height: 16px; border-radius: 4px; }
 .app-icon-sm img { width: 10px; height: 10px; }
+.app-icon.app-icon-img { background: #000; overflow: hidden; }
+.app-icon.app-icon-img img { width: 100%; height: 100%; object-fit: cover; }
 [data-theme="dark"] .app-icon { box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
 .dots { gap: 4px; align-items: center; }
 .pill { padding-left: 7px; }

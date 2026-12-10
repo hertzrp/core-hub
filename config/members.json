@@ -27,6 +27,11 @@
         "url": "https://www.tiktok.com/@core"
       },
       {
+        "kind": "Instagram",
+        "handle": "@createownruneverything",
+        "url": "https://www.instagram.com/createownruneverything"
+      },
+      {
         "kind": "X",
         "handle": "@thecoreboys",
         "url": "https://x.com/thecoreboys"
@@ -92,8 +97,8 @@
         },
         {
           "kind": "Snapchat",
-          "handle": "AdaptAlex",
-          "url": "https://www.snapchat.com/add/AdaptAlex"
+          "handle": "AdaptSnaps",
+          "url": "https://www.snapchat.com/add/AdaptSnaps"
         },
         {
           "kind": "Discord",
@@ -179,6 +184,13 @@
           "kind": "Snapchat",
           "handle": "stableronaldoo",
           "url": "https://www.snapchat.com/add/stableronaldoo"
+        },
+        {
+          "kind": "Website",
+          "label": "Ultra",
+          "handle": "ultrawrld.com",
+          "url": "https://www.ultrawrld.com",
+          "icon": "assets/icons/ultra.png"
         }
       ]
     },
@@ -256,6 +268,13 @@
           "kind": "Snapchat",
           "handle": "lacy.himself",
           "url": "https://www.snapchat.com/add/lacy.himself"
+        },
+        {
+          "kind": "Website",
+          "label": "TapCap",
+          "handle": "tapcaps.com",
+          "url": "https://tapcaps.com",
+          "icon": "assets/icons/tapcap.png"
         }
       ]
     },

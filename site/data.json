@@ -324,6 +324,11 @@
         "url": "https://www.tiktok.com/@core"
       },
       {
+        "kind": "Instagram",
+        "handle": "@createownruneverything",
+        "url": "https://www.instagram.com/createownruneverything"
+      },
+      {
         "kind": "X",
         "handle": "@thecoreboys",
         "url": "https://x.com/thecoreboys"
@@ -509,8 +514,8 @@
         },
         {
           "kind": "Snapchat",
-          "handle": "AdaptAlex",
-          "url": "https://www.snapchat.com/add/AdaptAlex"
+          "handle": "AdaptSnaps",
+          "url": "https://www.snapchat.com/add/AdaptSnaps"
         },
         {
           "kind": "Discord",
@@ -664,7 +669,7 @@
             },
             {
               "id": "CnItr985N4w",
-              "title": "She CHEATED On Clix...\ud83d\udc94",
+              "title": "She CHEATED On Clix...💔",
               "published": "2022-08-10T21:27:05.000Z",
               "views": 765892
             },
@@ -853,6 +858,13 @@
           "kind": "Snapchat",
           "handle": "stableronaldoo",
           "url": "https://www.snapchat.com/add/stableronaldoo"
+        },
+        {
+          "kind": "Website",
+          "label": "Ultra",
+          "handle": "ultrawrld.com",
+          "url": "https://www.ultrawrld.com",
+          "icon": "assets/icons/ultra.png"
         }
       ],
       "live": {
@@ -1051,7 +1063,7 @@
             },
             {
               "id": "tXCAZ66bpQo",
-              "title": "I Went To Marlon\u2019s Funeral\u2026 | FULL STREAM",
+              "title": "I Went To Marlon’s Funeral… | FULL STREAM",
               "published": "2026-12-07T04:11:15.000Z",
               "views": 4046
             },
@@ -1075,7 +1087,7 @@
             },
             {
               "id": "W7SZduDg-8o",
-              "title": "My Return To Fortnite Competitive\u2026 | FULL STREAM",
+              "title": "My Return To Fortnite Competitive… | FULL STREAM",
               "published": "2026-12-03T03:30:22.000Z",
               "views": 4014
             },
@@ -1195,6 +1207,13 @@
           "kind": "Snapchat",
           "handle": "lacy.himself",
           "url": "https://www.snapchat.com/add/lacy.himself"
+        },
+        {
+          "kind": "Website",
+          "label": "TapCap",
+          "handle": "tapcaps.com",
+          "url": "https://tapcaps.com",
+          "icon": "assets/icons/tapcap.png"
         }
       ],
       "live": {
@@ -1349,13 +1368,13 @@
             },
             {
               "id": "BJWRkHj2etU",
-              "title": "I Walked For Kai Cenat\u2019s New Brand VIVET",
+              "title": "I Walked For Kai Cenat’s New Brand VIVET",
               "published": "2026-09-14T00:30:06.000Z",
               "views": 1836926
             },
             {
               "id": "8Q906cverYo",
-              "title": "A Day In The Life As A Nike \u201cAthlete\u201d!",
+              "title": "A Day In The Life As A Nike “Athlete”!",
               "published": "2026-07-04T04:04:19.000Z",
               "views": 250205
             },
@@ -1497,7 +1516,7 @@
             },
             {
               "id": "DXjuO8gZd94",
-              "title": "Cinna Laughs At My Old Cringe TikToks\u2026",
+              "title": "Cinna Laughs At My Old Cringe TikToks…",
               "published": "2026-08-25T21:00:12.000Z",
               "views": 39154
             }
@@ -1747,7 +1766,7 @@
             },
             {
               "id": "aHdV2GXg8Iw",
-              "title": "Rest In Peace Marlon \ud83d\udd4a\ufe0f",
+              "title": "Rest In Peace Marlon 🕊️",
               "published": "2026-12-06T00:32:06.000Z",
               "views": 158891
             },

@@ -21,7 +21,10 @@
     TikTok: ['tiktok', '#000000'], Snapchat: ['snapchat', '#FFFC00'], Discord: ['discord', '#5865F2'],
     Reddit: ['reddit', '#FF4500'], Patreon: ['patreon', '#000000']
   };
-  function appIcon(kind, cls) {
+  function appIcon(kind, cls, icon) {
+    if (icon && /^assets\/icons\/[a-z0-9-]+\.(png|svg|jpg)$/.test(icon)) {
+      return '<span class="app-icon app-icon-img' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><img src="' + icon + '" alt=""></span>';
+    }
     var a = APP_ICONS[kind] || ['website', 'linear-gradient(135deg,#0EA5E9,#6366F1)'];
     return '<span class="app-icon' + (cls ? ' ' + cls : '') + '" style="background:' + a[1] + '" aria-hidden="true"><img src="assets/icons/' + a[0] + '.svg" alt="" width="14" height="14"></span>';
   }
@@ -288,12 +291,12 @@
     var html = '<h2>' + (m ? 'Find ' + esc(m.name) + ' everywhere' : 'Follow CORE everywhere') + '</h2><p class="section-note">' + (m ? 'Every stream, social and community link in one place.' : 'Open a name to see every stream, social and community link.') + '</p><div class="social-list">';
     html += groups.map(function (g) {
       var open = g.id in state.socialOpen ? state.socialOpen[g.id] : g.def;
-      var kinds = []; (g.links || []).forEach(function (l) { if (kinds.indexOf(l.kind) < 0) kinds.push(l.kind); });
+      var kinds = []; (g.links || []).forEach(function (l) { var k = l.label || l.kind; if (kinds.indexOf(k) < 0) kinds.push(k); });
       return '<div class="social-row"><button type="button" class="social-head" data-action="social" data-id="' + esc(g.id) + '" aria-expanded="' + open + '">' + avatar(g.avatar, g.name) +
         '<span class="row-text"><span class="row-name">' + esc(g.name) + '</span><span class="row-meta">' + (g.links || []).length + ' links · ' + esc(kinds.join(', ')) + '</span></span>' +
-        '<span class="dots" aria-hidden="true">' + (g.links || []).map(function (l) { return appIcon(l.kind, 'app-icon-sm'); }).join('') + '</span><span class="chev" aria-hidden="true"></span></button>' +
+        '<span class="dots" aria-hidden="true">' + (g.links || []).map(function (l) { return appIcon(l.kind, 'app-icon-sm', l.icon); }).join('') + '</span><span class="chev" aria-hidden="true"></span></button>' +
         (open ? '<div class="pills">' + (g.links || []).map(function (l) {
-          return '<a class="pill" href="' + safeUrl(l.url) + '" target="_blank" rel="noopener">' + appIcon(l.kind) + '<strong>' + esc(l.kind) + '</strong><span class="pill-handle">' + esc(l.handle) + '</span></a>';
+          return '<a class="pill" href="' + safeUrl(l.url) + '" target="_blank" rel="noopener">' + appIcon(l.kind, '', l.icon) + '<strong>' + esc(l.label || l.kind) + '</strong><span class="pill-handle">' + esc(l.handle) + '</span></a>';
         }).join('') + '</div>' : '') + '</div>';
     }).join('');
     $('socials').innerHTML = html + '</div>';
