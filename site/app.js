@@ -65,6 +65,9 @@
     var n = parseFloat(s); if (isNaN(n)) return 0;
     return n * (/M/i.test(s) ? 1e6 : /K/i.test(s) ? 1e3 : 1);
   }
+  // The newest CORE group video gets a NEW badge for this many days after it's released.
+  var CORE_NEW_DAYS = 8;
+  function isRecent(iso, days) { var t = iso ? Date.parse(iso) : NaN; return t === t && Date.now() - t < days * 86400000; }
   function isNew(iso) { return iso && Date.now() - Date.parse(iso) < 48 * 3600 * 1000; }
   function totalSubs(member) {
     var seen = {}, sum = 0;
@@ -136,11 +139,12 @@
   }
 
   // ---------- render: videos ----------
-  function videoCard(v, channel, av, showChannel) {
+  // newFlag: true/false forces the NEW badge on/off; leave it out to use the 48-hour rule.
+  function videoCard(v, channel, av, showChannel, newFlag) {
     var meta = (showChannel ? esc(channel.name) + ' · ' : '') + (v.views != null ? compact(v.views) + ' views · ' : '') + ago(v.published);
     return '<a class="vid" href="https://www.youtube.com/watch?v=' + encodeURIComponent(v.id) + '" target="_blank" rel="noopener">' +
       '<div class="thumb"><img src="https://i.ytimg.com/vi/' + encodeURIComponent(v.id) + '/mqdefault.jpg" alt="" loading="lazy" width="320" height="180">' +
-      (isNew(v.published) ? '<span class="new">NEW</span>' : '') + '</div>' +
+      ((newFlag == null ? isNew(v.published) : newFlag) ? '<span class="new">NEW</span>' : '') + '</div>' +
       (av ? '<div class="vid-row">' + av + '<div><div class="vid-title">' + esc(v.title) + '</div><div class="vid-meta">' + meta + '</div></div></div>'
           : '<div class="vid-title">' + esc(v.title) + '</div><div class="vid-meta">' + meta + '</div>') + '</a>';
   }
@@ -153,7 +157,7 @@
       '<div class="core-head-text"><h1 class="section-title">Latest from CORE</h1><p class="section-note">Group videos from the CORE channel · newest first</p></div>' +
       '<a class="visit-btn" href="' + safeUrl(c.channel.url) + '" target="_blank" rel="noopener" aria-label="Visit the CORE channel on YouTube">' + appIcon('YouTube', 'app-icon-sm') + 'Visit channel</a></div>';
     $('feed').innerHTML = head +
-      (vids.length ? '<div class="grid">' + vids.map(function (v) { return videoCard(v, c.channel, av, true); }).join('') + '</div>'
+      (vids.length ? '<div class="grid">' + vids.map(function (v, i) { return videoCard(v, c.channel, av, true, i === 0 && isRecent(v.published, CORE_NEW_DAYS)); }).join('') + '</div>'
                    : '<p class="notice">Videos will appear here after the next update.</p>');
   }
 
