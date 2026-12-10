@@ -361,8 +361,8 @@
   // theme
   function applyThemeLabel() {
     var dark = document.documentElement.dataset.theme === 'dark';
-    $('theme-label').textContent = dark ? 'Light mode' : 'Dark mode';
-    $('theme-toggle').setAttribute('aria-pressed', String(dark));
+    $('theme-toggle').setAttribute('aria-checked', String(dark));
+    $('theme-toggle').title = dark ? 'Switch to light mode' : 'Switch to dark mode';
   }
   $('theme-toggle').addEventListener('click', function () {
     var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
