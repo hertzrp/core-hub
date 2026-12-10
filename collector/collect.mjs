@@ -101,13 +101,98 @@ export function parseFeed(xml, limit) {
   return videos.slice(0, limit);
 }
 
+// ---------- CORE full archive ----------
+// The RSS feed only lists a channel's latest 15 uploads. For the CORE group channel the site
+// shows every video, so the collector also reads the channel's public long-form uploads page.
+// That page lists up to ~100 videos (CORE has far fewer), with view counts and "3 days ago"
+// style dates. RSS data is exact, so it always wins for the videos it covers.
+export const uploadsPageUrl = (channelId) => `https://www.youtube.com/playlist?list=UULF${channelId.slice(2)}`;
+
+export function parseCompactNumber(text) {
+  if (typeof text !== 'string') return null;
+  const t = text.toLowerCase().replace(/,/g, '');
+  if (/^no views/.test(t)) return 0;
+  const m = t.match(/(\d+(?:\.\d+)?)\s*(k|m|b|thousand|million|billion)?/);
+  if (!m) return null;
+  const mult = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, b: 1e9, billion: 1e9 }[m[2]] || 1;
+  return Math.round(Number(m[1]) * mult);
+}
+
+export function agoToIso(text, nowIso) {
+  if (typeof text !== 'string') return null;
+  const m = text.toLowerCase().match(/(\d+)\s*(second|sec|s|minute|min|hour|hr|h|day|d|week|wk|w|month|mo|year|yr|y)s?\b\s*ago/);
+  if (!m) return null;
+  const unit = { second: 1, sec: 1, s: 1, minute: 60, min: 60, hour: 3600, hr: 3600, h: 3600, day: 86400, d: 86400, week: 604800, wk: 604800, w: 604800, month: 2629800, mo: 2629800, year: 31557600, yr: 31557600, y: 31557600 }[m[2]];
+  return new Date(Date.parse(nowIso) - Number(m[1]) * unit * 1000).toISOString();
+}
+
+export function parseUploadsPage(html, nowIso) {
+  if (typeof html !== 'string') return null;
+  const m = html.match(/ytInitialData\s*=\s*(\{.+?\});\s*<\/script>/s);
+  if (!m) return null;
+  let data;
+  try { data = JSON.parse(m[1]); } catch { return null; }
+  const out = [];
+  const seen = new Set();
+  const push = (v) => { if (v.id && /^[\w-]{11}$/.test(v.id) && v.title && !seen.has(v.id)) { seen.add(v.id); out.push(v); } };
+  (function walk(o) {
+    if (!o || typeof o !== 'object') return;
+    if (o.lockupViewModel) {
+      const l = o.lockupViewModel;
+      if (l.contentType && l.contentType !== 'LOCKUP_CONTENT_TYPE_VIDEO') return;
+      const md = l.metadata?.lockupMetadataViewModel;
+      const parts = (md?.metadata?.contentMetadataViewModel?.metadataRows || []).flatMap((r) => r.metadataParts || []);
+      let views = null, published = null;
+      for (const p of parts) {
+        const label = p.accessibilityLabel || p.text?.content || '';
+        if (views == null && /views?\b/i.test(label)) views = parseCompactNumber(label);
+        if (!published && /ago/i.test(label)) published = agoToIso(label, nowIso);
+      }
+      push({ id: l.contentId, title: decodeEntities(md?.title?.content || '').trim(), published, views, approx: true });
+      return;
+    }
+    if (o.playlistVideoRenderer) {
+      const v = o.playlistVideoRenderer;
+      const info = (v.videoInfo?.runs || []).map((r) => r.text).join('');
+      const [viewsText = '', agoText = ''] = info.split('•').map((x) => x.trim());
+      push({ id: v.videoId, title: decodeEntities((v.title?.runs || []).map((r) => r.text).join('') || v.title?.simpleText || '').trim(), published: agoToIso(agoText, nowIso), views: parseCompactNumber(viewsText), approx: true });
+      return;
+    }
+    for (const k in o) walk(o[k]);
+  })(data);
+  return out;
+}
+
+// Merge the uploads page (complete, approximate) with RSS (latest 15, exact), falling back to
+// the previous archive when the page can't be read. Newest first; every video appears once.
+export function buildArchive({ page, rss, prevArchive }) {
+  const exact = new Map((rss || []).map((v) => [v.id, v]));
+  const base = page && page.length ? page : (prevArchive || []);
+  const merged = base.map((v) => {
+    const r = exact.get(v.id);
+    return r ? { ...r } : { id: v.id, title: v.title, published: v.published || null, views: v.views ?? null, approx: true };
+  });
+  const have = new Set(merged.map((v) => v.id));
+  const newer = (rss || []).filter((v) => !have.has(v.id)).map((v) => ({ ...v }));
+  return [...newer, ...merged]; // RSS-only videos are the newest; the page is already newest first
+}
+
+async function collectCoreArchive(channelId, fetcher, nowIso, health) {
+  const res = await fetcher(uploadsPageUrl(channelId));
+  const page = res.ok ? parseUploadsPage(res.text, nowIso) : null;
+  if (page && page.length) { health.ok++; return page; }
+  health.failed.push({ channel: channelId, status: res.status, error: res.error || (page ? 'no videos found' : 'unreadable page') });
+  return null;
+}
+
 async function collectYouTube(channelIds, fetcher, limit, health) {
-  const results = {};
+  const results = { full: {} };
   for (const id of channelIds) {
     const res = await fetcher(longFormFeedUrl(id));
-    const videos = res.ok ? parseFeed(res.text, limit) : null;
+    const all = res.ok ? parseFeed(res.text, Infinity) : null;
+    const videos = all && all.slice(0, limit);
     // An empty or unreadable feed is treated as a failure, so it never wipes out good data.
-    if (videos && videos.length) { results[id] = videos; health.ok++; }
+    if (videos && videos.length) { results[id] = videos; results.full[id] = all; health.ok++; }
     else { health.failed.push({ channel: id, status: res.status, error: res.error || (videos ? 'empty feed' : 'unreadable feed') }); }
     await sleep(250); // be polite: one request at a time with a small gap
   }
@@ -218,7 +303,7 @@ function daysSince(iso, nowIso) {
   return iso ? (Date.parse(nowIso) - Date.parse(iso)) / 86_400_000 : Infinity;
 }
 
-export function buildData({ config, videosById, liveByMember, prev, health, nowIso }) {
+export function buildData({ config, videosById, liveByMember, prev, health, nowIso, corePage = null }) {
   const prevVideos = new Map();
   const collectPrev = (ch) => { if (ch && ch.id && Array.isArray(ch.videos) && ch.videos.length) prevVideos.set(ch.id, ch.videos); };
   if (prev) {
@@ -238,7 +323,12 @@ export function buildData({ config, videosById, liveByMember, prev, health, nowI
     generatedAt: nowIso,
     site: config.site,
     sources: health,
-    core: { ...config.core, channel: channelOut(config.core.channel) },
+    core: (() => {
+      const channel = channelOut(config.core.channel);
+      const rss = videosById.full?.[config.core.channel.id] || channel.videos;
+      channel.allVideos = buildArchive({ page: corePage, rss, prevArchive: prev?.core?.channel?.allVideos });
+      return { ...config.core, channel };
+    })(),
     members: config.members.map((m) => ({ ...m, live: liveByMember[m.id], channels: m.channels.map(channelOut) }))
   };
 }
@@ -285,7 +375,8 @@ export async function run(argv = process.argv.slice(2), nowIso = new Date().toIS
     youtube: { ok: 0, failed: [] },
     twitch: { ok: 0, failed: [] },
     kick: { ok: 0, failed: [] },
-    youtubeLive: { ok: 0, failed: [] }
+    youtubeLive: { ok: 0, failed: [] },
+    coreArchive: { ok: 0, failed: [] }
   };
 
   const channelIds = [...new Set([config.core.channel.id, ...config.members.flatMap((m) => m.channels.map((c) => c.id))])];
@@ -304,13 +395,14 @@ export async function run(argv = process.argv.slice(2), nowIso = new Date().toIS
   }
 
   const videosById = await collectYouTube(channelIds, fetcher, limit, health.youtube);
+  const corePage = await collectCoreArchive(config.core.channel.id, fetcher, nowIso, health.coreArchive);
 
   for (const [name, h] of Object.entries(health)) {
     const prevH = prev?.sources?.[name];
     h.lastSuccessAt = h.ok ? nowIso : (prevH?.lastSuccessAt || null);
   }
 
-  const data = buildData({ config, videosById, liveByMember, prev, health, nowIso });
+  const data = buildData({ config, videosById, liveByMember, prev, health, nowIso, corePage });
 
   const nothingWorked = Object.values(health).every((h) => !h.ok);
   if (nothingWorked && !prev) {

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   parseFeed, parseDecapiUptime, parseKickChannel, resolveLive, decodeEntities, parseYouTubeLive, youtubeLiveUrl,
-  longFormFeedUrl, validateConfig, run
+  longFormFeedUrl, validateConfig, run, parseUploadsPage, parseCompactNumber, agoToIso, buildArchive, uploadsPageUrl
 } from '../collector/collect.mjs';
 
 const config = JSON.parse(await readFile(new URL('../config/members.json', import.meta.url), 'utf8'));
@@ -159,4 +159,59 @@ test('full run: partial failures fall back to the previous data and never wipe i
   const yt = silky.live.platforms.find((p) => p.platform === 'YouTube');
   assert.equal(yt.url, 'https://www.youtube.com/watch?v=SilkyLive01');
   assert.equal(written.core.channel.videos.length, 3);
+  // The uploads page wasn't available here, so the full archive falls back to the RSS videos.
+  assert.equal(written.sources.coreArchive.failed.length, 1);
+  assert.equal(written.core.channel.allVideos.length, 3);
+});
+
+test('CORE uploads page: reads every video with views and approximate dates', async () => {
+  const html = await readFile(new URL('./fixtures/core-uploads.html', import.meta.url), 'utf8');
+  const now = '2026-12-10T18:00:00.000Z';
+  const vids = parseUploadsPage(html, now);
+  assert.equal(vids.length, 30);
+  assert.equal(vids[0].id, '35S7CRl1y4U');
+  assert.equal(vids[0].title, 'CORE LAST TO PEE');
+  assert.equal(vids[0].views, 2_300_000);
+  assert.equal(vids[0].published, '2026-12-07T18:00:00.000Z');
+  assert.equal(vids.at(-1).id, 'Wrc7pCsGKTI');
+  assert.ok(vids.every((v) => v.approx && v.published && v.views > 0));
+  assert.equal(parseUploadsPage('<html>consent page</html>', now), null);
+  assert.equal(parseUploadsPage('<script>var ytInitialData = {broken;</script>', now), null);
+  assert.equal(uploadsPageUrl('UC6H8_DvqnEp1tYEp10GzH0g'), 'https://www.youtube.com/playlist?list=UULF6H8_DvqnEp1tYEp10GzH0g');
+});
+
+test('compact numbers and "ago" dates', () => {
+  assert.equal(parseCompactNumber('2.3 million views'), 2_300_000);
+  assert.equal(parseCompactNumber('812K'), 812_000);
+  assert.equal(parseCompactNumber('1,234 views'), 1234);
+  assert.equal(parseCompactNumber('No views'), 0);
+  assert.equal(parseCompactNumber('views'), null);
+  const now = '2026-12-10T00:00:00.000Z';
+  assert.equal(agoToIso('3 days ago', now), '2026-12-07T00:00:00.000Z');
+  assert.equal(agoToIso('3d ago', now), '2026-12-07T00:00:00.000Z');
+  assert.equal(agoToIso('2 weeks ago', now), '2026-11-26T00:00:00.000Z');
+  assert.equal(agoToIso('Streamed 1 hour ago', now), '2026-12-09T23:00:00.000Z');
+  assert.equal(agoToIso('yesterday', now), null);
+});
+
+test('CORE archive: exact RSS data wins, new uploads lead, previous archive is the fallback', () => {
+  const page = [
+    { id: 'aaaaaaaaaaa', title: 'A', published: '2026-12-07T00:00:00.000Z', views: 2_300_000, approx: true },
+    { id: 'bbbbbbbbbbb', title: 'B', published: '2026-11-30T00:00:00.000Z', views: 3_500_000, approx: true },
+    { id: 'ccccccccccc', title: 'C', published: '2026-06-01T00:00:00.000Z', views: 100, approx: true }
+  ];
+  const rss = [
+    { id: 'nnnnnnnnnnn', title: 'Brand new', published: '2026-12-10T01:00:00.000Z', views: 10 },
+    { id: 'aaaaaaaaaaa', title: 'A', published: '2026-12-06T21:37:11.000Z', views: 2_284_932 }
+  ];
+  const all = buildArchive({ page, rss, prevArchive: null });
+  assert.deepEqual(all.map((v) => v.id), ['nnnnnnnnnnn', 'aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']);
+  assert.equal(all[1].views, 2_284_932);
+  assert.equal(all[1].approx, undefined);
+  assert.equal(all[2].approx, true);
+  // Page unreadable this run: keep last run's archive, refreshed with RSS.
+  const fallback = buildArchive({ page: null, rss, prevArchive: page });
+  assert.deepEqual(fallback.map((v) => v.id), ['nnnnnnnnnnn', 'aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']);
+  // Nothing at all from the page or before: RSS alone.
+  assert.equal(buildArchive({ page: null, rss, prevArchive: null }).length, 2);
 });

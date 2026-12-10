@@ -69,6 +69,7 @@ node --test test/collector.test.mjs     # run the tests
 | Twitch live | [decapi.me](https://decapi.me), a free public Twitch helper | No |
 | Kick live | Kick's public channel endpoint | No |
 | YouTube live | Each channel's public `youtube.com/channel/<id>/live` page | No |
+| Every CORE group video | The CORE channel's public long-form uploads page (`youtube.com/playlist?list=UULF…`) | No |
 
 ### How fast "live" shows up
 
@@ -84,6 +85,7 @@ If a browser check fails (for example, a rate limit), the page quietly falls bac
 - **The live sources are unofficial.** decapi.me and Kick's endpoint are free and need no key, but either could change or rate-limit without notice. If that happens, the site shows "Status unavailable" instead of breaking.
   - **Twitch backup:** create a free app at dev.twitch.tv. Store its Client ID and Secret as **repo secrets**, never in the code. Switch the Twitch check to the official Helix API.
 - **YouTube-only streams lag by about 10–20 minutes.** That check can only run in the GitHub job, which runs every 10 minutes at best and is sometimes late. Making it instant would need a small always-on helper (e.g. a free Cloudflare Worker) that the browser can call.
+- **The CORE uploads page isn't an official API either.** RSS only lists the latest 15 videos, so older CORE videos come from that page, with rounded view counts and dates ("2 months ago"). If it can't be read, the site keeps the last good list and still adds new uploads from RSS.
 - **YouTube's `/live` page isn't an official API.** If YouTube changes that page, the YouTube check reports "unknown" and the site falls back to Twitch/Kick status. It never shows someone as live by mistake.
 - **Subscriber counts are typed by hand.** YouTube doesn't publish them without an API key. The site labels them "as of" a date.
 - **Profile pictures are local files,** so they won't change when a creator updates theirs. Swap the file in `site/assets/` when that happens.

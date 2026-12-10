@@ -244,6 +244,33 @@ body { font-size: 14px; }
 [data-theme="dark"] .ts-moon { color: #FDE68A; }
 .theme-switch:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 
+/* CORE pages: count on the left, page dots and round arrows on the right */
+.pager { display: flex; align-items: center; gap: 16px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+.pager-count { flex: 1; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pager-count b { color: var(--text); font-weight: 700; }
+.pager-dots { display: flex; align-items: center; gap: 6px; }
+.pager-dot { position: relative; width: 6px; height: 6px; padding: 0; border: 0; border-radius: 999px; background: var(--line); cursor: pointer; transition: width .25s ease, background .2s ease; }
+.pager-dot::before { content: ''; position: absolute; inset: -9px -4px; }
+.pager-dot:hover { background: var(--muted); }
+.pager-dot.on { width: 20px; background: var(--text); }
+.pager-btns { display: flex; gap: 8px; }
+.pager-btn { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; transition: background .15s ease, color .15s ease, border-color .15s ease, transform .15s ease, opacity .15s ease; }
+.pager-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.pager-btn.prev svg { transform: rotate(180deg); }
+.pager-btn.next { background: var(--text); color: var(--bg); border-color: var(--text); }
+.pager-btn:hover:not([disabled]) { border-color: var(--text); }
+.pager-btn.next:hover:not([disabled]) svg { transform: translateX(2px); }
+.pager-btn.prev:hover:not([disabled]) svg { transform: rotate(180deg) translateX(2px); }
+.pager-btn svg { transition: transform .15s ease; }
+.pager-btn:active:not([disabled]) { transform: scale(.94); }
+.pager-btn[disabled] { opacity: .32; cursor: default; }
+.pager-btn.next[disabled] { background: var(--surface); color: var(--text); border-color: var(--line); }
+.pager-btn:focus-visible, .pager-dot:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.core-grid.slide-next { animation: core-in-next .28s cubic-bezier(.2,.7,.3,1); }
+.core-grid.slide-prev { animation: core-in-prev .28s cubic-bezier(.2,.7,.3,1); }
+@keyframes core-in-next { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+@keyframes core-in-prev { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 @media (max-width: 720px) {
@@ -297,4 +324,10 @@ body { font-size: 14px; }
   .core-head > .av { width: 40px; height: 40px; }
   .visit-btn { height: 32px; padding: 0 9px; font-size: 0; gap: 0; }
   .visit-btn::after { display: none; }
+}
+
+@media (max-width: 720px) {
+  .pager { gap: 10px; margin-top: 18px; padding-top: 14px; }
+  .pager-count { font-size: 12px; }
+  .pager-btn { width: 44px; height: 44px; }
 }

@@ -32,6 +32,7 @@
     openPopover: null,
     collapsed: {},   // channel rows the viewer rolled up, per creator view
     socialOpen: {},  // social rows the viewer opened
+    corePage: 0,     // which page of CORE videos is showing
     liveNow: {},     // browser live checks: { memberId: { Twitch: {status, at}, Kick: {status, at} } }
     error: null
   };
@@ -149,17 +150,95 @@
           : '<div class="vid-title">' + esc(v.title) + '</div><div class="vid-meta">' + meta + '</div>') + '</a>';
   }
 
-  function renderCore() {
+  // CORE shows every group video, a page at a time. A page is always whole rows:
+  // 2 rows on wide screens, 4 rows of 2 on phones.
+  function corePageSize() {
+    var feed = $('feed');
+    var w = feed ? feed.clientWidth : window.innerWidth;
+    if (window.innerWidth <= 720) return 8;
+    var cols = Math.max(2, Math.floor((w + 16) / (220 + 16)));
+    return cols * 2;
+  }
+  var CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5 15.5 12 9 18.5"/></svg>';
+
+  function renderCore(dir) {
     var c = state.data.core;
-    var vids = c.channel.videos || [];
+    var all = (c.channel.allVideos && c.channel.allVideos.length ? c.channel.allVideos : c.channel.videos) || [];
     var av = avatar(c.avatar, 'CORE');
+    var size = corePageSize();
+    var pages = Math.max(1, Math.ceil(all.length / size));
+    state.corePage = Math.min(Math.max(0, state.corePage), pages - 1);
+    state.corePageSize = size;
+    var from = state.corePage * size;
+    var vids = all.slice(from, from + size);
+
     var head = '<div class="core-head">' + av +
-      '<div class="core-head-text"><h1 class="section-title">Latest from CORE</h1><p class="section-note">Group videos from the CORE channel · newest first</p></div>' +
+      '<div class="core-head-text"><h1 class="section-title">Latest from CORE</h1><p class="section-note">Group videos from the CORE channel</p></div>' +
       '<a class="visit-btn" href="' + safeUrl(c.channel.url) + '" target="_blank" rel="noopener" aria-label="Visit the CORE channel on YouTube">' + appIcon('YouTube', 'app-icon-sm') + 'Visit channel</a></div>';
+
+    var dots = '';
+    for (var i = 0; i < pages; i++) dots += '<button type="button" class="pager-dot' + (i === state.corePage ? ' on' : '') + '" data-action="core-page" data-id="' + i + '" aria-label="Page ' + (i + 1) + '"' + (i === state.corePage ? ' aria-current="page"' : '') + '></button>';
+    var pager = pages > 1
+      ? '<nav class="pager" aria-label="More CORE videos">' +
+          '<span class="pager-count"><b>' + (from + 1) + '–' + (from + vids.length) + '</b> of ' + all.length + ' videos</span>' +
+          '<div class="pager-dots">' + dots + '</div>' +
+          '<div class="pager-btns">' +
+            '<button type="button" class="pager-btn prev" data-action="core-page" data-id="prev" aria-label="Newer videos"' + (state.corePage === 0 ? ' disabled' : '') + '>' + CHEVRON + '</button>' +
+            '<button type="button" class="pager-btn next" data-action="core-page" data-id="next" aria-label="Older videos"' + (state.corePage >= pages - 1 ? ' disabled' : '') + '>' + CHEVRON + '</button>' +
+          '</div></nav>'
+      : '';
+
     $('feed').innerHTML = head +
-      (vids.length ? '<div class="grid">' + vids.map(function (v, i) { return videoCard(v, c.channel, av, true, i === 0 && isRecent(v.published, CORE_NEW_DAYS)); }).join('') + '</div>'
+      (vids.length ? '<div class="grid core-grid' + (dir ? ' slide-' + dir : '') + '">' + vids.map(function (v, i) {
+          var idx = from + i;
+          return videoCard(v, c.channel, av, true, idx === 0 && isRecent(v.published, CORE_NEW_DAYS));
+        }).join('') + '</div>' + pager
                    : '<p class="notice">Videos will appear here after the next update.</p>');
   }
+
+  function goCorePage(target) {
+    var size = state.corePageSize || corePageSize();
+    var c = state.data && state.data.core; if (!c) return;
+    var total = ((c.channel.allVideos && c.channel.allVideos.length ? c.channel.allVideos : c.channel.videos) || []).length;
+    var pages = Math.max(1, Math.ceil(total / size));
+    var next = target === 'next' ? state.corePage + 1 : target === 'prev' ? state.corePage - 1 : Number(target);
+    if (!(next >= 0 && next < pages) || next === state.corePage) return;
+    var dir = next > state.corePage ? 'next' : 'prev';
+    state.corePage = next;
+    renderCore(dir);
+    scrollToVideos();
+  }
+
+  // Phones: swipe left/right on the CORE videos to change page.
+  (function setupCoreSwipe() {
+    var x0 = null, y0 = 0, t0 = 0;
+    document.addEventListener('touchstart', function (e) {
+      if (state.filter !== 'core' || !e.target.closest || !e.target.closest('.core-grid')) { x0 = null; return; }
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+    }, { passive: true });
+    document.addEventListener('touchend', function (e) {
+      if (x0 == null) return;
+      var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      x0 = null;
+      if (Date.now() - t0 < 600 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.8) goCorePage(dx < 0 ? 'next' : 'prev');
+    }, { passive: true });
+  })();
+
+  // Keep whole rows when the window is resized (the first video on screen stays on screen).
+  (function setupCoreResize() {
+    var timer = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        if (state.filter !== 'core' || !state.data) return;
+        var size = corePageSize();
+        if (size === state.corePageSize) return;
+        var first = state.corePage * (state.corePageSize || size);
+        state.corePage = Math.floor(first / size);
+        renderCore();
+      }, 120);
+    });
+  })();
 
   function sortedChannels(m) {
     return m.channels.slice().sort(function (a, b) {
@@ -185,7 +264,7 @@
       var vids = (c.videos || []).slice(0, 5);
       var last = c.lastUpload ? 'last upload ' + ago(c.lastUpload) : 'no uploads found yet';
       return '<div class="row"><div class="row-head">' +
-        '<button type="button" class="row-toggle" data-action="row" data-id="' + esc(c.id) + '" aria-expanded="' + open + '">' + avatar(m.avatar, c.name) +
+        '<button type="button" class="row-toggle" data-action="row" data-id="' + esc(c.id) + '" aria-expanded="' + open + '">' + avatar(c.avatar || m.avatar, c.name) +
         '<span class="row-text"><span class="row-name">' + esc(c.name) + '<span class="chip">' + esc(c.role) + '</span>' + (c.inactive ? '<span class="chip inactive">Inactive</span>' : '') + '</span>' +
         '<span class="row-meta">' + esc(c.handle) + ' · ' + esc(c.subs) + ' subscribers · ' + esc(last) + '</span></span><span class="chev" aria-hidden="true"></span></button>' +
         '<a class="visit" href="' + safeUrl(c.url) + '" target="_blank" rel="noopener">Visit channel</a></div>' +
@@ -323,6 +402,7 @@
     var action = el.getAttribute('data-action');
     if (action === 'popover') { state.openPopover = state.openPopover === id ? null : id; renderStreamers(); }
     else if (action === 'filter') { setFilter(id, true); scrollToVideos(); }
+    else if (action === 'core-page') { goCorePage(id); }
     else if (action === 'row') {
       var c = state.collapsed[state.filter] = state.collapsed[state.filter] || {};
       c[id] = !c[id]; renderMember(member(state.filter));
@@ -352,6 +432,7 @@
   }
 
   function setFilter(id, push) {
+    if (id !== state.filter) state.corePage = 0;
     state.filter = id; state.socialOpen = {};
     if (push) history.replaceState(null, '', '#' + id);
     render();
