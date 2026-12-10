@@ -2,13 +2,13 @@
   --bg: #F6F4EF; --surface: #FFFFFF; --text: #18181B; --muted: #66666E;
   --line: #E5E2DA; --hover: #FAF8F4; --chip: #F1EEE7; --avatar: #E8E4DA;
   --red: #FF3B30; --red-text: #D3271D; --thumb: #ECE8DF;
-  color-scheme: light;
+  color-scheme: only light; /* "only" stops browser auto-dark modes from recoloring the page */
 }
 [data-theme="dark"] {
   --bg: #0E0E11; --surface: #17171C; --text: #F2F2F0; --muted: #A2A2AA;
   --line: #2A2A31; --hover: #1F1F25; --chip: #24242B; --avatar: #2C2C34;
   --red: #FF3B30; --red-text: #FF6A60; --thumb: #22222A;
-  color-scheme: dark;
+  color-scheme: only dark;
 }
 
 * { box-sizing: border-box; }

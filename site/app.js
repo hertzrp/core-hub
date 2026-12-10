@@ -312,7 +312,7 @@
     var id = el.getAttribute('data-id');
     var action = el.getAttribute('data-action');
     if (action === 'popover') { state.openPopover = state.openPopover === id ? null : id; renderStreamers(); }
-    else if (action === 'filter') { setFilter(id, true); }
+    else if (action === 'filter') { setFilter(id, true); scrollToVideos(); }
     else if (action === 'row') {
       var c = state.collapsed[state.filter] = state.collapsed[state.filter] || {};
       c[id] = !c[id]; renderMember(member(state.filter));
@@ -329,6 +329,17 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && state.openPopover) { state.openPopover = null; renderStreamers(); }
   });
+
+  // After picking a filter, bring the start of the videos back into view (just under the
+  // pinned filter bar). Only scrolls up: if the videos already start below you, nothing moves.
+  function scrollToVideos() {
+    var sentinel = $('filters-sentinel');
+    if (!sentinel) return;
+    var target = Math.max(0, Math.round(sentinel.getBoundingClientRect().top + window.scrollY - 8) + 1);
+    if (window.scrollY <= target) return;
+    var smooth = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    window.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
+  }
 
   function setFilter(id, push) {
     state.filter = id; state.socialOpen = {};
