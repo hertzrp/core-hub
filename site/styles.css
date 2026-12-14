@@ -334,3 +334,7 @@ body { font-size: 14px; }
   .pager-count { font-size: 12px; }
   .pager-btn { width: 44px; height: 44px; }
 }
+
+/* Live profile: the picture links to the stream */
+.av-link { display: block; border-radius: 50%; flex: none; transition: transform .15s ease; }
+.av-link:hover { transform: scale(1.03); }

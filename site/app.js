@@ -260,7 +260,13 @@
     var asOf = subsDate && !isNaN(subsDate) && (Date.now() - subsDate.getTime() > 2 * 86400000)
       ? ' (as of ' + subsDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ')' : '';
 
-    var profile = '<div class="profile' + (li.isLive ? ' live' : '') + '">' + avatar(m.avatar, m.name) +
+    // While live, the picture links to the stream.
+    var pAv = avatar(m.avatar, m.name);
+    if (li.isLive) {
+      var first = li.on[0];
+      pAv = '<a class="av-link" href="' + safeUrl(first.url) + '" target="_blank" rel="noopener" aria-label="Watch ' + esc(m.name) + ' on ' + esc(first.platform) + '">' + pAv + '</a>';
+    }
+    var profile = '<div class="profile' + (li.isLive ? ' live' : '') + '">' + pAv +
       '<div class="profile-main"><div class="profile-name"><h1>' + esc(m.name) + '</h1><span class="profile-status">' + esc(li.text) + '</span></div>' +
       '<p class="profile-tagline">' + esc(m.tagline) + '</p><div class="tags">' + (m.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div></div>' +
       '<div class="stats"><div><div class="stat-num">' + totalSubs(m) + '</div><div class="stat-label">YouTube subscribers' + esc(asOf) + '</div></div>' +
