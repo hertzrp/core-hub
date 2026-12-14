@@ -6,15 +6,19 @@ A fan hub for CORE: Adapt, StableRonaldo, Lacy, Marlon, JasonTheWeen and Silky. 
 - the newest long-form videos from every YouTube channel,
 - every social link, in one place.
 
-**No server and no API keys.** GitHub hosts the site for free (GitHub Pages). It also runs the updater every 10 minutes for free (GitHub Actions). The only account you need is GitHub.
+**No API keys.** GitHub hosts the site for free (GitHub Pages). A small always-on server (the Oracle server, see
+`server/README.md` and `HANDOFF.md`) keeps live status fresh to about 30 seconds and everything else to about
+3 minutes. GitHub Actions still builds a backup copy of the data, which the site uses if that server is down.
 
 ```
 config/members.json         ← the only file you normally edit
 collector/collect.mjs       ← fetches videos + live status, writes site/data.json
+server/                     ← the always-on live + data server (see server/README.md)
+HANDOFF.md                  ← current state and rules, for a new session
 site/                       ← the website (index.html, app.js, styles.css, assets/)
 test/collector.test.mjs     ← tests that run before every deploy
 .github/workflows/
-  update.yml                ← every 10 min: test → collect → deploy
+  update.yml                ← on push + schedule: test → collect → deploy (backup copy)
   keepalive.yml             ← monthly commit so GitHub never pauses the schedule
 ```
 
@@ -26,7 +30,7 @@ test/collector.test.mjs     ← tests that run before every deploy
    - Or with git: `git init && git add . && git commit -m "CORE hub" && git branch -M main && git remote add origin https://github.com/<you>/core-hub.git && git push -u origin main`
 3. **Turn on Pages.** Go to repo **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
 4. **Run it once.** Go to the **Actions** tab, click **Update CORE hub**, then **Run workflow**. After about 1 minute the site is live at `https://<you>.github.io/core-hub/`.
-From then on, the site updates itself every ~10 minutes.
+From then on, GitHub keeps a backup copy of the data up to date (it can lag, because GitHub throttles scheduled runs). The server in `server/` provides the fast updates.
 
 **Custom domain (optional).** Add it under **Settings → Pages → Custom domain**, then point a CNAME record at `<you>.github.io`.
 
@@ -72,24 +76,31 @@ node --test test/collector.test.mjs     # run the tests
 | Subscriber counts | Each channel's public `/live` page (already loaded for the live check) | No |
 | Every CORE group video | The CORE channel's public long-form uploads page (`youtube.com/playlist?list=UULF…`) | No |
 
-### How fast "live" shows up
+### How fast things update
 
-| Platform | Checked by | Delay |
+| What | Updated by | Delay |
 |---|---|---|
-| Twitch, Kick | **Every visitor's browser**, every 45 seconds while the tab is open | about 1 minute |
-| YouTube | The GitHub job, every ~10 minutes (browsers aren't allowed to read youtube.com) | about 10–20 minutes |
+| Who is live (Twitch, Kick, YouTube) | The server, every 30-60 seconds (`/live.json`) | about 1 minute |
+| Videos, thumbnails, subscriber and view counts | The server, every 3 minutes (`/data.json`) | about 3-5 minutes |
+| Backup copy | GitHub Actions (on every push, plus a schedule GitHub may delay for hours) | varies |
 
-If a browser check fails (for example, a rate limit), the page quietly falls back to the status the GitHub job saved. Someone live on YouTube *and* Twitch/Kick shows up right away through the Twitch/Kick check, and the YouTube option joins the "pick a platform" popup on the next GitHub run.
+The page reads both copies and shows the newer one. If the server is unreachable, live status falls back to
+asking Twitch and Kick from the visitor's browser, and everything else to the GitHub copy.
 
 ### Trade-offs to know about
 
 - **The live sources are unofficial.** decapi.me and Kick's endpoint are free and need no key, but either could change or rate-limit without notice. If that happens, the site shows "Status unavailable" instead of breaking.
   - **Twitch backup:** create a free app at dev.twitch.tv. Store its Client ID and Secret as **repo secrets**, never in the code. Switch the Twitch check to the official Helix API.
-- **YouTube-only streams lag by about 10–20 minutes.** That check can only run in the GitHub job, which runs every 10 minutes at best and is sometimes late. Making it instant would need a small always-on helper (e.g. a free Cloudflare Worker) that the browser can call.
+- **The server is one machine.** If it is down, the site keeps working from the GitHub copy (slower updates). Check `/health` on the server's address to see when each job last ran.
 - **The CORE uploads page isn't an official API either.** RSS only lists the latest 15 videos, so older CORE videos come from that page, with rounded view counts and dates ("2 months ago"). If it can't be read, the site keeps the last good list and still adds new uploads from RSS.
 - **YouTube's `/live` page isn't an official API.** If YouTube changes that page, the YouTube check reports "unknown" and the site falls back to Twitch/Kick status. It never shows someone as live by mistake.
 - **Subscriber counts are YouTube's rounded numbers** (like "1.59M"), read from the same public channel pages the live check already loads, so they cost no extra requests and no API key. If a page can't be read, the last known count stays. If counts stop refreshing for 2+ days, the site labels them "as of" a date.
 - **Profile pictures are local files,** so they won't change when a creator updates theirs. Swap the file in `site/assets/` when that happens.
 - **Scheduled runs pause after 60 days without a commit.** GitHub does this on purpose; the keepalive workflow prevents it.
+
+## License
+
+Copyright (c) 2026 the repository owner (GitHub: hertzrp), all rights reserved (see `LICENSE`). Third-party names, logos and images
+are listed in `NOTICE.md`. The code is public so it can be read, not reused without permission.
 
 *Unofficial fan hub. Not affiliated with CORE or its members.*
