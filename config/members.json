@@ -5,7 +5,7 @@
     "subsAsOf": "2026-12-09",
     "inactiveAfterDays": 150,
     "videosPerChannel": 9,
-    "liveUrl": "https://144-24-17-224.sslip.io/live.json"
+    "liveUrl": "https://api.arecoreboys.live/live.json"
   },
   "core": {
     "name": "CORE",

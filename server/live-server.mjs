@@ -76,7 +76,9 @@ async function main() {
 
   const PORT = Number(process.env.PORT || 8787);
   const HOST = process.env.HOST || '127.0.0.1';
-  const ORIGIN = process.env.ALLOWED_ORIGIN || 'https://hertzrp.github.io';
+  // Websites allowed to read this server from a browser (comma separated).
+  const ORIGINS = (process.env.ALLOWED_ORIGIN || 'https://hertzrp.github.io,https://arecoreboys.live,https://www.arecoreboys.live')
+    .split(',').map((o) => o.trim()).filter(Boolean);
   const STATE_FILE = resolve(process.env.STATE_FILE || join(HERE, 'live-state.json'));
   const base = makeFetcher();
   const fetcher = (url) => base(url, { attempts: 1 });
@@ -115,7 +117,7 @@ async function main() {
 
   http.createServer((req, res) => {
     const headers = {
-      'access-control-allow-origin': ORIGIN, vary: 'Origin',
+      'access-control-allow-origin': ORIGINS.includes(req.headers.origin) ? req.headers.origin : ORIGINS[0], vary: 'Origin',
       'cache-control': 'public, max-age=10', 'content-type': 'application/json; charset=utf-8'
     };
     const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress;
@@ -133,7 +135,7 @@ async function main() {
       return res.end(JSON.stringify({ ok: true, generatedAt: state.generatedAt, dataGeneratedAt: data.st.generatedAt, dataLastRunAt: data.st.lastRunAt, dataLastError: data.st.lastError }));
     }
     res.writeHead(404, headers); res.end('{"error":"not found"}');
-  }).listen(PORT, HOST, () => console.log(`live server on http://${HOST}:${PORT}  (CORS origin ${ORIGIN})`));
+  }).listen(PORT, HOST, () => console.log(`live server on http://${HOST}:${PORT}  (CORS origins ${ORIGINS.join(', ')})`));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

@@ -8,7 +8,7 @@ User=ubuntu
 WorkingDirectory=/home/ubuntu/core-live
 ExecStart=/usr/bin/node server/live-server.mjs
 Environment=PORT=8787
-Environment=ALLOWED_ORIGIN=https://hertzrp.github.io
+Environment=ALLOWED_ORIGIN=https://hertzrp.github.io,https://arecoreboys.live,https://www.arecoreboys.live
 Restart=always
 RestartSec=5
 

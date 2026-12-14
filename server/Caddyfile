@@ -1,4 +1,4 @@
-# Free automatic HTTPS. 144-24-17-224.sslip.io is a public name that points at 144.24.17.224.
-144-24-17-224.sslip.io {
+# Both names go to the same service. The sslip.io name keeps working as a fallback.
+api.arecoreboys.live, 144-24-17-224.sslip.io {
 	reverse_proxy 127.0.0.1:8787
 }

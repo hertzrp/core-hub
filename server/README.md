@@ -58,10 +58,10 @@ and run `sudo systemctl restart corelive`.
    sudo cp ~/core-live/server/Caddyfile /etc/caddy/Caddyfile
    sudo systemctl restart caddy
    ```
-   Then from your PC: open `https://144-24-17-224.sslip.io/live.json`. You should see JSON with each member.
+   Then from your PC: open `https://api.arecoreboys.live/live.json`. You should see JSON with each member.
 
 7. **Point the website at it.** In `config/members.json` set
-   `"liveUrl": "https://144-24-17-224.sslip.io/live.json"` under `site`, and the same in
+   `"liveUrl": "https://api.arecoreboys.live/live.json"` under `site`, and the same in
    `site/data.json`. Commit and Sync.
 
 ## Day to day
@@ -72,10 +72,9 @@ and run `sudo systemctl restart corelive`.
 
 ## Notes
 
-- `sslip.io` is a free public service that turns `144-24-17-224.sslip.io` into the IP `144.24.17.224`,
-  so Caddy can get a free certificate without you owning a domain. If the server's IP ever changes,
-  update the name in the Caddyfile and `liveUrl`. A domain you own is more professional and
-  independent of that service, so switch to one when CORE adopts the site.
+- The server is reached at `api.arecoreboys.live` (an `A` record at Squarespace Domains pointing at the
+  server's IP). The older `144-24-17-224.sslip.io` name also still works as a fallback. If the server's IP
+  ever changes, update the `api` record in DNS (and the sslip name in the Caddyfile).
 - If Twitch, Kick or YouTube block Oracle's IP, `/live.json` will show those platforms as
   `unknown`. Check it right after setup.
 - The server only reads public pages and keeps no secrets. Requests are limited to 120 a minute per address.
