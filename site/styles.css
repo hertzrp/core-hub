@@ -301,7 +301,8 @@ body { font-size: 14px; }
   .banner { height: 64px; }
   .pills { padding-left: 18px; }
   .stats { width: 100%; }
-  .visit { display: none; }
+  .row-head { flex-wrap: wrap; row-gap: 0; }
+  .visit { flex: 0 0 100%; min-height: 36px; padding: 0 0 6px 52px; font-size: 13px; }
   .dots { display: none; }
   .streamers { grid-template-columns: repeat(3, 1fr); gap: 10px; padding-bottom: 28px; }
   .card { padding: 14px 6px 12px; gap: 6px; border-radius: 16px; }
