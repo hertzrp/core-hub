@@ -185,11 +185,31 @@ async function collectCoreArchive(channelId, fetcher, nowIso, health) {
   return null;
 }
 
+// YouTube's feeds can still list a video the creator has since made private (it then opens as
+// "Video unavailable" and has a grey thumbnail). The oEmbed endpoint answers 401 for private
+// videos, so check the newest ones and drop those. Only a clear 401 removes a video; any other
+// answer (errors, rate limits, timeouts) keeps it, so a hiccup never hides real uploads.
+export async function dropPrivateVideos(videos, fetcher, checkCount) {
+  const out = [];
+  let checked = 0;
+  for (const v of videos) {
+    if (checked < checkCount) {
+      checked++;
+      const res = await fetcher(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + v.id)}`);
+      if (res.status === 401) continue;
+      await sleep(100);
+    }
+    out.push(v);
+  }
+  return out;
+}
+
 async function collectYouTube(channelIds, fetcher, limit, health) {
   const results = { full: {} };
   for (const id of channelIds) {
     const res = await fetcher(longFormFeedUrl(id));
-    const all = res.ok ? parseFeed(res.text, Infinity) : null;
+    let all = res.ok ? parseFeed(res.text, Infinity) : null;
+    if (all) all = await dropPrivateVideos(all, fetcher, limit + 3);
     const videos = all && all.slice(0, limit);
     // An empty or unreadable feed is treated as a failure, so it never wipes out good data.
     if (videos && videos.length) { results[id] = videos; results.full[id] = all; health.ok++; }
@@ -220,7 +240,7 @@ export function parseKickChannel(text) {
   }
 }
 
-async function checkTwitch(login, fetcher, health) {
+export async function checkTwitch(login, fetcher, health) {
   const res = await fetcher(`https://decapi.me/twitch/uptime/${encodeURIComponent(login)}`);
   const status = res.ok ? parseDecapiUptime(res.text) : 'unknown';
   if (status === 'unknown') health.failed.push({ login, status: res.status, error: res.error || res.text.slice(0, 80) });
@@ -228,7 +248,7 @@ async function checkTwitch(login, fetcher, health) {
   return status;
 }
 
-async function checkKick(slug, fetcher, health) {
+export async function checkKick(slug, fetcher, health) {
   const res = await fetcher(`https://kick.com/api/v2/channels/${encodeURIComponent(slug)}`);
   const status = res.ok ? parseKickChannel(res.text) : 'unknown';
   if (status === 'unknown') health.failed.push({ slug, status: res.status, error: res.error || 'blocked or unreadable' });
@@ -275,7 +295,7 @@ export function parseSubscribers(html, channelId) {
 
 // Check every YouTube channel a member has; the first one that's live wins.
 // Every page is read either way, so each channel's subscriber count is picked up too.
-async function checkYouTubeLive(member, fetcher, health, subsById, subsHealth) {
+export async function checkYouTubeLive(member, fetcher, health, subsById, subsHealth) {
   let sawOffline = false, live = null;
   for (const ch of member.channels) {
     const res = await fetcher(youtubeLiveUrl(ch.id));

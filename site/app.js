@@ -6,7 +6,8 @@
 
   var DATA_URL = 'data.json';
   var REFRESH_MS = 60 * 1000;       // re-read data.json (videos, last-good live status)
-  var LIVE_CHECK_MS = 45 * 1000;    // ask Twitch/Kick directly from the browser
+  var LIVE_CHECK_MS = 30 * 1000;    // ask the live server (or, if it is down, Twitch/Kick directly)
+  var SERVER_LIVE_MAX_MS = 3 * 60 * 1000; // an answer from the live server is trusted for this long
   var LIVE_FRESH_MS = 3 * 60 * 1000; // a browser check is trusted for this long, then data.json takes over again
   var PLATFORM_COLORS = {
     YouTube: '#FF0000', Twitch: '#9146FF', Kick: '#3BD80F', X: '#8A8A92', Instagram: '#E1306C',
@@ -36,6 +37,7 @@
     collapsed: {},   // channel rows the viewer rolled up, per creator view
     socialOpen: {},  // social rows the viewer opened
     corePage: 0,     // which page of CORE videos is showing
+    serverLive: null, // last answer from the live server: { payload, at }
     liveNow: {},     // browser live checks: { memberId: { Twitch: {status, at}, Kick: {status, at} } }
     error: null
   };
@@ -357,10 +359,10 @@
     if (!status) return;
     (state.liveNow[id] = state.liveNow[id] || {})[platform] = { status: status, at: Date.now() };
   }
-  var checking = false;
-  function checkLive() {
-    if (checking || !state.data || document.hidden) return;
-    checking = true;
+  var checking = false, lastBrowserAt = 0;
+  function browserChecks() {
+    if (checking || !state.data || document.hidden || Date.now() - lastBrowserAt < 40000) return;
+    checking = true; lastBrowserAt = Date.now();
     var jobs = [];
     state.data.members.forEach(function (m) {
       if (m.twitch) jobs.push(fetchText('https://decapi.me/twitch/uptime/' + encodeURIComponent(m.twitch)).then(function (t) { recordLive(m.id, 'Twitch', parseDecapi(t)); }));
@@ -369,6 +371,49 @@
     Promise.all(jobs).then(function () {
       checking = false;
       if (state.data) { applyLiveNow(); renderStreamers(); if (state.filter !== 'core') renderMember(member(state.filter)); }
+    });
+  }
+  // The live server (see server/README.md) answers 'who is live right now' for Twitch, Kick and YouTube.
+  // When site.liveUrl is set and the server answers, its answer wins; otherwise we fall back to
+  // asking Twitch/Kick from the browser and to the last good data in data.json.
+  function liveServerUrl() {
+    var u = state.data && state.data.site && state.data.site.liveUrl;
+    return typeof u === 'string' && /^https:\/\//.test(u) ? u : '';
+  }
+  function fetchServerLive() {
+    var url = liveServerUrl();
+    if (!url) return Promise.resolve(false);
+    return fetchText(url).then(function (t) {
+      var j; try { j = JSON.parse(t); } catch (e) { return false; }
+      var gen = j && Date.parse(j.generatedAt);
+      if (!j || typeof j.members !== 'object' || !gen || Date.now() - gen > SERVER_LIVE_MAX_MS) return false;
+      state.serverLive = { payload: j, at: Date.now() };
+      return true;
+    });
+  }
+  function applyServerLive() {
+    var sl = state.serverLive;
+    if (!sl || !state.data || Date.now() - sl.at > SERVER_LIVE_MAX_MS) return;
+    state.data.members.forEach(function (m) {
+      var s = sl.payload.members[m.id];
+      if (!s || !Array.isArray(s.platforms)) return;
+      m.live = { status: s.status, platforms: s.platforms, lastLiveAt: s.lastLiveAt || (m.live && m.live.lastLiveAt) || null };
+    });
+  }
+  function refreshLiveUI() {
+    if (!state.data) return;
+    applyServerLive(); renderStreamers();
+    if (state.filter !== 'core') renderMember(member(state.filter));
+  }
+  var serverChecking = false;
+  function checkLive() {
+    if (!state.data || document.hidden) return;
+    if (!liveServerUrl()) { browserChecks(); return; }
+    if (serverChecking) return;
+    serverChecking = true;
+    fetchServerLive().then(function (ok) {
+      serverChecking = false;
+      if (ok) refreshLiveUI(); else browserChecks();
     });
   }
   // Merge fresh browser checks into the live status from data.json.
@@ -396,7 +441,7 @@
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (j) {
         if (!j || !Array.isArray(j.members) || !j.core) throw new Error('bad data');
-        state.data = j; state.error = null; applyLiveNow(); render();
+        state.data = j; state.error = null; applyLiveNow(); applyServerLive(); render();
       })
       .catch(function () {
         // Keep showing what we already have; only show a message if there is nothing yet.

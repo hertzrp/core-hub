@@ -6,7 +6,7 @@ import { mkdtemp, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  parseFeed, parseDecapiUptime, parseKickChannel, resolveLive, decodeEntities, parseYouTubeLive, youtubeLiveUrl,
+  parseFeed, dropPrivateVideos, parseDecapiUptime, parseKickChannel, resolveLive, decodeEntities, parseYouTubeLive, youtubeLiveUrl,
   longFormFeedUrl, validateConfig, run, parseUploadsPage, parseCompactNumber, agoToIso, buildArchive, uploadsPageUrl, parseSubscribers } from '../collector/collect.mjs';
 
 const config = JSON.parse(await readFile(new URL('../config/members.json', import.meta.url), 'utf8'));
@@ -236,4 +236,42 @@ test('CORE archive: exact RSS data wins, new uploads lead, previous archive is t
   assert.deepEqual(fallback.map((v) => v.id), ['nnnnnnnnnnn', 'aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']);
   // Nothing at all from the page or before: RSS alone.
   assert.equal(buildArchive({ page: null, rss, prevArchive: null }).length, 2);
+});
+
+test('private videos are dropped; errors never hide real uploads', async () => {
+  const vids = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id }));
+  const status = { b: 401, c: 500, d: 404 };
+  const fetcher = async (url) => {
+    const id = decodeURIComponent(url).match(/v=([a-z])/)[1];
+    return { ok: !status[id], status: status[id] || 200, text: '' };
+  };
+  const out = await dropPrivateVideos(vids, fetcher, 4);
+  assert.deepEqual(out.map((v) => v.id), ['a', 'c', 'd', 'e']);
+  // Videos past the check window are never looked at.
+  let calls = 0;
+  await dropPrivateVideos(vids, async () => { calls++; return { ok: true, status: 200, text: '' }; }, 2);
+  assert.equal(calls, 2);
+});
+
+test('live server: polls every platform, serves a payload, keeps last good on failure', async () => {
+  const { pollOnce, publicPayload } = await import('../server/live-server.mjs');
+  const config = { members: [{ id: 'a', twitch: 'aa', kick: 'ak', channels: [] }, { id: 'b', twitch: 'bb', channels: [] }] };
+  let twitchBroken = false;
+  const fetcher = async (url) => {
+    if (url.includes('decapi.me/twitch/uptime/aa')) return { ok: true, status: 200, text: twitchBroken ? 'x' : '3 hours, 2 minutes' };
+    if (url.includes('decapi.me/twitch/uptime/bb')) return { ok: true, status: 200, text: 'bb is offline' };
+    if (url.includes('kick.com/api/v2/channels/ak')) return { ok: true, status: 200, text: JSON.stringify({ livestream: { is_live: true } }) };
+    return { ok: false, status: 500, text: '' };
+  };
+  const state = { checks: {}, live: {}, generatedAt: null };
+  await pollOnce({ config, fetcher, state, slow: true, nowIso: '2026-12-14T20:00:00.000Z' });
+  const out = publicPayload(state);
+  assert.equal(out.members.a.status, 'live');
+  assert.deepEqual(out.members.a.platforms.map((p) => [p.platform, p.status]), [['Twitch', 'live'], ['Kick', 'live']]);
+  assert.equal(out.members.b.status, 'offline');
+  assert.equal(out.generatedAt, '2026-12-14T20:00:00.000Z');
+  // A failed check keeps the last known status for a few minutes instead of flipping to offline.
+  twitchBroken = true;
+  await pollOnce({ config, fetcher, state, slow: false, nowIso: '2026-12-14T20:00:30.000Z' });
+  assert.equal(state.live.a.platforms.find((p) => p.platform === 'Twitch').status, 'live');
 });

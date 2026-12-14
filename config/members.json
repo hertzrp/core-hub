@@ -4,7 +4,8 @@
     "tagline": "Create. Own. Run Everything.",
     "subsAsOf": "2026-12-09",
     "inactiveAfterDays": 150,
-    "videosPerChannel": 9
+    "videosPerChannel": 9,
+    "liveUrl": "https://144-24-17-224.sslip.io/live.json"
   },
   "core": {
     "name": "CORE",

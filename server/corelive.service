@@ -1,0 +1,16 @@
+[Unit]
+Description=CORE hub live status server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/core-live
+ExecStart=/usr/bin/node server/live-server.mjs
+Environment=PORT=8787
+Environment=ALLOWED_ORIGIN=https://hertzrp.github.io
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
