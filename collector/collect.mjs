@@ -189,27 +189,35 @@ async function collectCoreArchive(channelId, fetcher, nowIso, health) {
 // "Video unavailable" and has a grey thumbnail). The oEmbed endpoint answers 401 for private
 // videos, so check the newest ones and drop those. Only a clear 401 removes a video; any other
 // answer (errors, rate limits, timeouts) keeps it, so a hiccup never hides real uploads.
-export async function dropPrivateVideos(videos, fetcher, checkCount) {
+export async function dropPrivateVideos(videos, fetcher, checkCount, cache = null, ttlMs = 30 * 60 * 1000) {
   const out = [];
   let checked = 0;
+  const now = Date.now();
   for (const v of videos) {
     if (checked < checkCount) {
       checked++;
-      const res = await fetcher(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + v.id)}`);
-      if (res.status === 401) continue;
-      await sleep(100);
+      // A video confirmed public a little while ago is not asked about again (the live server
+      // runs this every few minutes; this keeps the number of YouTube requests small).
+      if (!(cache && now - (cache.get(v.id) || 0) < ttlMs)) {
+        const res = await fetcher(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + v.id)}`);
+        if (res.status === 401) { cache?.delete(v.id); continue; }
+        if (res.ok && cache) cache.set(v.id, now);
+        await sleep(100);
+      }
     }
     out.push(v);
   }
   return out;
 }
 
+const PUBLIC_VIDEOS = new Map(); // video id -> when it was last confirmed public (lives as long as the process)
+
 async function collectYouTube(channelIds, fetcher, limit, health) {
   const results = { full: {} };
   for (const id of channelIds) {
     const res = await fetcher(longFormFeedUrl(id));
     let all = res.ok ? parseFeed(res.text, Infinity) : null;
-    if (all) all = await dropPrivateVideos(all, fetcher, limit + 3);
+    if (all) all = await dropPrivateVideos(all, fetcher, limit + 3, PUBLIC_VIDEOS);
     const videos = all && all.slice(0, limit);
     // An empty or unreadable feed is treated as a failure, so it never wipes out good data.
     if (videos && videos.length) { results[id] = videos; results.full[id] = all; health.ok++; }

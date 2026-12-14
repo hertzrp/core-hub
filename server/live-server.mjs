@@ -1,12 +1,15 @@
-// Live-status server. Run this on an always-on machine (for example the Oracle server).
-// It checks Twitch, Kick and YouTube every 30-60 seconds and serves the answer at /live.json,
-// so the website gets a fresh answer on every visit instead of waiting for a GitHub run.
+// CORE hub server. Run this on an always-on machine (for example the Oracle server).
+// 1. It checks Twitch, Kick and YouTube every 30-60 seconds and serves the answer at /live.json.
+// 2. Every few minutes it runs the full collector (videos, subscriber and view counts) and serves
+//    the result at /data.json. The website prefers this over the copy on GitHub Pages, and falls
+//    back to the GitHub copy if this server is ever down.
 // No dependencies; Node 20+. See server/README.md for setup.
 import http from 'node:http';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
-import { makeFetcher, checkTwitch, checkKick, checkYouTubeLive, resolveLive, validateConfig } from '../collector/collect.mjs';
+import { access } from 'node:fs/promises';
+import { makeFetcher, checkTwitch, checkKick, checkYouTubeLive, resolveLive, validateConfig, run as collect } from '../collector/collect.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -29,6 +32,41 @@ export async function pollOnce({ config, fetcher, state, slow, nowIso }) {
 
 export function publicPayload(state) {
   return { generatedAt: state.generatedAt, members: state.live };
+}
+
+// Runs the full collector into a file. Never throws and never overlaps itself.
+export function makeDataRefresher({ outFile, seedUrl, collectFn = collect, log = console }) {
+  const st = { running: false, generatedAt: null, lastRunAt: null, lastError: null, body: null, runs: 0 };
+  async function load() {
+    try { st.body = await readFile(outFile, 'utf8'); st.generatedAt = JSON.parse(st.body).generatedAt || null; } catch { /* none yet */ }
+  }
+  async function refresh() {
+    if (st.running) return st;
+    st.running = true;
+    const started = Date.now();
+    try {
+      // The first ever run starts from the copy on the website, so video history carries over.
+      const haveFile = await access(outFile).then(() => true, () => false);
+      const args = ['--out', outFile];
+      if (!haveFile && seedUrl) args.push('--previous', seedUrl);
+      process.exitCode = undefined;
+      const data = await collectFn(args, new Date().toISOString());
+      if (!data) throw new Error('collector produced no data');
+      await load();
+      st.lastError = null;
+      st.runs++;
+    } catch (e) {
+      st.lastError = e.message;
+      log.error('data refresh failed:', e.message);
+    } finally {
+      process.exitCode = undefined; // the collector sets this on failure; a service must not carry it
+      st.lastRunAt = new Date().toISOString();
+      st.running = false;
+      log.log(`data refresh took ${Math.round((Date.now() - started) / 1000)}s, generatedAt ${st.generatedAt}`);
+    }
+    return st;
+  }
+  return { st, load, refresh };
 }
 
 async function main() {
@@ -62,6 +100,15 @@ async function main() {
   await loop();
   setInterval(loop, 30_000);
 
+  // Full collector every few minutes (default 3). Starts after the first live check so the live
+  // answer is available right away.
+  const DATA_FILE = resolve(process.env.DATA_FILE || join(HERE, 'data.json'));
+  const DATA_EVERY_MS = Math.max(60_000, Number(process.env.DATA_INTERVAL_MS || 180_000));
+  const data = makeDataRefresher({ outFile: DATA_FILE, seedUrl: process.env.SEED_URL || 'https://hertzrp.github.io/core-hub/data.json' });
+  await data.load();
+  data.refresh();
+  setInterval(() => data.refresh(), DATA_EVERY_MS);
+
   // Per-address rate limit: 120 requests a minute is plenty for a page that asks once a minute.
   const hits = new Map();
   setInterval(() => hits.clear(), 60_000);
@@ -77,7 +124,14 @@ async function main() {
     if (req.method === 'OPTIONS') { res.writeHead(204, { ...headers, 'access-control-allow-methods': 'GET' }); return res.end(); }
     const path = (req.url || '').split('?')[0];
     if (path === '/live.json') { res.writeHead(200, headers); return res.end(JSON.stringify(publicPayload(state))); }
-    if (path === '/health') { res.writeHead(200, headers); return res.end(JSON.stringify({ ok: true, generatedAt: state.generatedAt })); }
+    if (path === '/data.json') {
+      if (!data.st.body) { res.writeHead(503, headers); return res.end('{"error":"not ready yet"}'); }
+      res.writeHead(200, headers); return res.end(data.st.body);
+    }
+    if (path === '/health') {
+      res.writeHead(200, headers);
+      return res.end(JSON.stringify({ ok: true, generatedAt: state.generatedAt, dataGeneratedAt: data.st.generatedAt, dataLastRunAt: data.st.lastRunAt, dataLastError: data.st.lastError }));
+    }
     res.writeHead(404, headers); res.end('{"error":"not found"}');
   }).listen(PORT, HOST, () => console.log(`live server on http://${HOST}:${PORT}  (CORS origin ${ORIGIN})`));
 }

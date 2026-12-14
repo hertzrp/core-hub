@@ -275,3 +275,54 @@ test('live server: polls every platform, serves a payload, keeps last good on fa
   await pollOnce({ config, fetcher, state, slow: false, nowIso: '2026-12-14T20:00:30.000Z' });
   assert.equal(state.live.a.platforms.find((p) => p.platform === 'Twitch').status, 'live');
 });
+
+test('private-video check: a video confirmed public is not asked about again for a while', async () => {
+  const vids = [{ id: 'a' }, { id: 'b' }];
+  const cache = new Map();
+  let calls = 0;
+  const ok = async () => { calls++; return { ok: true, status: 200, text: '' }; };
+  await dropPrivateVideos(vids, ok, 5, cache);
+  assert.equal(calls, 2);
+  await dropPrivateVideos(vids, ok, 5, cache);
+  assert.equal(calls, 2); // served from the cache
+  // A video that later turns private is caught as soon as its cache entry expires.
+  cache.set('b', Date.now() - 31 * 60 * 1000);
+  const out = await dropPrivateVideos(vids, async (u) => (u.includes('watch%3Fv%3Db') ? { ok: false, status: 401, text: '' } : ok()), 5, cache);
+  assert.deepEqual(out.map((v) => v.id), ['a']);
+});
+
+test('data refresher: runs the collector into a file, serves it, survives failures, never overlaps', async () => {
+  const { makeDataRefresher } = await import('../server/live-server.mjs');
+  const dir = await mkdtemp(join(tmpdir(), 'corehub-'));
+  const outFile = join(dir, 'data.json');
+  const quiet = { log() {}, error() {} };
+  const seen = [];
+  let fail = false;
+  const collectFn = async (args, nowIso) => {
+    seen.push(args);
+    if (fail) { process.exitCode = 1; return null; }
+    await writeFile(outFile, JSON.stringify({ generatedAt: nowIso, members: [] }));
+    return { generatedAt: nowIso };
+  };
+  const r = makeDataRefresher({ outFile, seedUrl: 'https://example.test/data.json', collectFn, log: quiet });
+  await r.load();
+  assert.equal(r.st.body, null); // nothing yet
+  await r.refresh();
+  assert.ok(r.st.generatedAt && JSON.parse(r.st.body).generatedAt === r.st.generatedAt);
+  // First run seeds history from the website's copy; later runs read their own file.
+  assert.deepEqual(seen[0], ['--out', outFile, '--previous', 'https://example.test/data.json']);
+  await r.refresh();
+  assert.deepEqual(seen[1], ['--out', outFile]);
+  // A failing run keeps serving the last good file and records the error, and does not set a failing exit code.
+  const good = r.st.body;
+  fail = true;
+  await r.refresh();
+  assert.equal(r.st.body, good);
+  assert.ok(r.st.lastError);
+  assert.notEqual(process.exitCode, 1);
+  // Two refreshes at once run the collector once.
+  fail = false;
+  const before = seen.length;
+  await Promise.all([r.refresh(), r.refresh()]);
+  assert.equal(seen.length, before + 1);
+});

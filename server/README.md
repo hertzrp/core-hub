@@ -1,10 +1,18 @@
 # Live status server
 
-Checks Twitch, Kick and YouTube every 30-60 seconds and serves the answer at `/live.json`.
-The website asks it on every visit and every 30 seconds while open. If the server is down, the
-site falls back to the data in `data.json`, so a server outage never blanks the page.
+Does two jobs:
 
-Videos, subscriber counts and view counts still come from the GitHub run (every ~8 minutes).
+- Checks Twitch, Kick and YouTube every 30-60 seconds and serves who is live at `/live.json`.
+- Runs the full collector every 3 minutes (videos, thumbnails, subscriber and view counts) and
+  serves it at `/data.json`. Change the pace with `DATA_INTERVAL_MS` (minimum 60000).
+
+The website reads both this server's `data.json` and the copy on GitHub Pages and shows whichever is
+newer, so if the server is down the site simply uses the GitHub copy. `/health` shows when each
+part last ran and the last error, if any.
+
+Updating the member list: the server reads `config/members.json` from its own `~/core-live/config`
+folder, so after editing it, upload it again (`scp config/members.json ubuntu@144.24.17.224:~/core-live/config/`)
+and run `sudo systemctl restart corelive`.
 
 ## One-time setup (Oracle Ubuntu server)
 

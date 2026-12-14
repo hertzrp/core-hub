@@ -436,17 +436,44 @@
   }
 
   // ---------- data loading ----------
-  function load() {
-    return fetch(DATA_URL + '?t=' + Date.now(), { cache: 'no-store' })
+  // data.json exists in two places: on this site (rebuilt by GitHub, can lag) and on the server
+  // (rebuilt every few minutes). We read both and show whichever is newer, so a server outage
+  // simply means the page uses the site's copy.
+  function fetchData(url) {
+    return fetch(url + '?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (j) {
-        if (!j || !Array.isArray(j.members) || !j.core) throw new Error('bad data');
-        state.data = j; state.error = null; applyLiveNow(); applyServerLive(); render();
-      })
-      .catch(function () {
+      .then(function (j) { return j && Array.isArray(j.members) && j.core && Date.parse(j.generatedAt) ? j : null; })
+      .catch(function () { return null; });
+  }
+  function newer(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    return Date.parse(b.generatedAt) > Date.parse(a.generatedAt) ? b : a;
+  }
+  function serverDataUrlFrom(j) {
+    var u = j && j.site && j.site.liveUrl;
+    return typeof u === 'string' && /^https:\/\/.+\/live\.json$/.test(u) ? u.replace(/live\.json$/, 'data.json') : '';
+  }
+  function useData(j) {
+    state.data = j; state.error = null; applyLiveNow(); applyServerLive(); render();
+  }
+  function load() {
+    var known = state.serverDataUrl;
+    return Promise.all([fetchData(DATA_URL), known ? fetchData(known) : Promise.resolve(null)]).then(function (r) {
+      var best = newer(r[0], r[1]);
+      if (!best) {
         // Keep showing what we already have; only show a message if there is nothing yet.
         if (!state.data) { state.error = 'Could not load the latest data. Trying again in a minute.'; render(); }
-      });
+        return;
+      }
+      var learned = serverDataUrlFrom(best);
+      if (learned) state.serverDataUrl = learned;
+      useData(best);
+      // First visit: we only now know where the server is, so ask it once more and switch if it is newer.
+      if (!known && learned && best === r[0]) {
+        fetchData(learned).then(function (v) { if (v && newer(best, v) === v) useData(v); });
+      }
+    });
   }
 
   // ---------- events ----------
