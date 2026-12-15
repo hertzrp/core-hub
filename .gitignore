@@ -11,3 +11,11 @@ desktop.ini
 
 # Local notes for the next AI session (contain personal and server details; never publish)
 HANDOFF.md
+
+# Screen recordings and videos (too big for GitHub; keep them local)
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+*.m4v
