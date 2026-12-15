@@ -248,7 +248,15 @@ export function parseKickChannel(text) {
   }
 }
 
+// Optional official Twitch checker (collector/twitch.mjs). When set it is asked first; decapi is the fallback.
+let twitchProvider = null;
+export function setTwitchProvider(p) { twitchProvider = p || null; }
+
 export async function checkTwitch(login, fetcher, health) {
+  if (twitchProvider) {
+    const s = await twitchProvider.status(login).catch(() => null);
+    if (s) { health.ok++; return s; }
+  }
   const res = await fetcher(`https://decapi.me/twitch/uptime/${encodeURIComponent(login)}`);
   const status = res.ok ? parseDecapiUptime(res.text) : 'unknown';
   if (status === 'unknown') health.failed.push({ login, status: res.status, error: res.error || res.text.slice(0, 80) });

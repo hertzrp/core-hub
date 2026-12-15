@@ -8,6 +8,8 @@ User=ubuntu
 WorkingDirectory=/home/ubuntu/core-live
 ExecStart=/usr/bin/node server/live-server.mjs
 Environment=PORT=8787
+# Optional secrets (Twitch API). Kept out of this file; created by hand on the server. The dash means: fine if missing.
+EnvironmentFile=-/etc/corelive.env
 Environment=ALLOWED_ORIGIN=https://hertzrp.github.io,https://arecoreboys.live,https://www.arecoreboys.live
 Restart=always
 RestartSec=5

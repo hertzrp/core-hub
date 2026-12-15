@@ -78,3 +78,31 @@ and run `sudo systemctl restart corelive`.
 - If Twitch, Kick or YouTube block Oracle's IP, `/live.json` will show those platforms as
   `unknown`. Check it right after setup.
 - The server only reads public pages and keeps no secrets. Requests are limited to 120 a minute per address.
+
+
+## Optional: official Twitch API (faster live and offline)
+
+Without this, Twitch is checked through decapi.me, which can lag 4-5 minutes. With it, Twitch is asked directly every 10 seconds (one request for all members).
+
+1. Create a free app at https://dev.twitch.tv/console (OAuth Redirect URL `http://localhost`, category Website Integration) and copy its Client ID and Client Secret.
+2. On the server create `/etc/corelive.env` (root only, never in the repository):
+
+   ```
+   sudo nano /etc/corelive.env
+   ```
+   ```
+   TWITCH_CLIENT_ID=your-client-id
+   TWITCH_CLIENT_SECRET=your-client-secret
+   ```
+   ```
+   sudo chmod 600 /etc/corelive.env
+   sudo chown root:root /etc/corelive.env
+   ```
+3. Copy the updated service file and restart:
+
+   ```
+   sudo cp ~/core-live/server/corelive.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl restart corelive
+   ```
+4. Check `https://api.arecoreboys.live/health`: `twitchSource` should say `official API`. If Twitch rejects the keys it says `official API failing, using decapi.me` and shows the reason in `twitchApiLastError`. The site keeps working either way.
+
+`TWITCH_INTERVAL_MS` (default 10000, minimum 5000) sets how often Twitch is asked.

@@ -9,7 +9,8 @@ import { readFile, writeFile, rename } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { access } from 'node:fs/promises';
-import { makeFetcher, checkTwitch, checkKick, checkYouTubeLive, resolveLive, validateConfig, run as collect } from '../collector/collect.mjs';
+import { makeFetcher, checkTwitch, checkKick, checkYouTubeLive, resolveLive, validateConfig, setTwitchProvider, run as collect } from '../collector/collect.mjs';
+import { helixFromEnv } from '../collector/twitch.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -28,6 +29,23 @@ export async function pollOnce({ config, fetcher, state, slow, nowIso }) {
   }));
   state.generatedAt = nowIso;
   return state;
+}
+
+// Twitch-only round using the official API: quick, and it never touches Kick or YouTube.
+// Returns true when Twitch answered.
+export async function pollTwitchOnce({ config, helix, state, nowIso }) {
+  const answers = await helix.refresh();
+  if (!answers) return false;
+  for (const m of config.members) {
+    if (!m.twitch) continue;
+    const status = answers.get(m.twitch.toLowerCase());
+    if (!status) continue;
+    const checks = (state.checks[m.id] = state.checks[m.id] || {});
+    checks.Twitch = status;
+    state.live[m.id] = resolveLive(m, checks, state.live[m.id], nowIso);
+  }
+  state.generatedAt = nowIso;
+  return true;
 }
 
 export function publicPayload(state) {
@@ -86,6 +104,12 @@ async function main() {
   const state = { checks: {}, live: {}, generatedAt: null };
   try { Object.assign(state, JSON.parse(await readFile(STATE_FILE, 'utf8')), { checks: {} }); } catch { /* first run */ }
 
+  // Official Twitch API (optional). Needs TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET; without them
+  // Twitch is checked through decapi.me as before.
+  const helix = helixFromEnv(process.env, config.members.map((m) => m.twitch).filter(Boolean));
+  if (helix) setTwitchProvider(helix);
+  console.log(helix ? 'Twitch: using the official API' : 'Twitch: using decapi.me (set TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET to use the official API)');
+
   let tick = 0, running = false;
   async function loop() {
     if (running) return; // never overlap rounds
@@ -101,6 +125,18 @@ async function main() {
   }
   await loop();
   setInterval(loop, 30_000);
+
+  if (helix) {
+    const TWITCH_EVERY_MS = Math.max(5_000, Number(process.env.TWITCH_INTERVAL_MS || 10_000));
+    let twitchRunning = false;
+    setInterval(async () => {
+      if (twitchRunning || running) return; // never overlap with another round
+      twitchRunning = true;
+      try { await pollTwitchOnce({ config, helix, state, nowIso: new Date().toISOString() }); }
+      catch (e) { console.error('twitch poll failed:', e.message); }
+      twitchRunning = false;
+    }, TWITCH_EVERY_MS);
+  }
 
   // Full collector every few minutes (default 3). Starts after the first live check so the live
   // answer is available right away.
@@ -132,7 +168,7 @@ async function main() {
     }
     if (path === '/health') {
       res.writeHead(200, headers);
-      return res.end(JSON.stringify({ ok: true, generatedAt: state.generatedAt, dataGeneratedAt: data.st.generatedAt, dataLastRunAt: data.st.lastRunAt, dataLastError: data.st.lastError }));
+      return res.end(JSON.stringify({ ok: true, generatedAt: state.generatedAt, dataGeneratedAt: data.st.generatedAt, dataLastRunAt: data.st.lastRunAt, dataLastError: data.st.lastError, twitchSource: helix ? (helix.info.ok ? 'official API' : 'official API failing, using decapi.me') : 'decapi.me', twitchApiLastError: helix ? helix.info.lastError : null, twitchApiLastOkAt: helix ? helix.info.lastOkAt : null }));
     }
     res.writeHead(404, headers); res.end('{"error":"not found"}');
   }).listen(PORT, HOST, () => console.log(`live server on http://${HOST}:${PORT}  (CORS origins ${ORIGINS.join(', ')})`));

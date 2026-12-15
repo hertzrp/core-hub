@@ -326,3 +326,94 @@ test('data refresher: runs the collector into a file, serves it, survives failur
   await Promise.all([r.refresh(), r.refresh()]);
   assert.equal(seen.length, before + 1);
 });
+
+// ---------- Official Twitch API ----------
+
+function fakeTwitch({ live = [], tokenFails = false, streamsStatus = 200, expireFirstToken = false } = {}) {
+  const calls = { token: 0, streams: [] };
+  const state = { live };
+  const fetchFn = async (url, opts = {}) => {
+    if (String(url).startsWith('https://id.twitch.tv/oauth2/token')) {
+      calls.token++;
+      if (tokenFails) return { ok: false, status: 400, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => ({ access_token: 'tok' + calls.token, expires_in: 3600 }) };
+    }
+    calls.streams.push({ url: String(url), headers: opts.headers });
+    if (expireFirstToken && calls.streams.length === 1) return { ok: false, status: 401, json: async () => ({}) };
+    if (streamsStatus !== 200) return { ok: false, status: streamsStatus, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ data: state.live.map((l) => ({ user_login: l, type: 'live' })) }) };
+  };
+  return { fetchFn, calls, state };
+}
+const quiet = { error() {}, log() {} };
+
+test('twitch api: one batch request answers for every member; missing means offline', async () => {
+  const { makeHelix } = await import('../collector/twitch.mjs');
+  const t = fakeTwitch({ live: ['Silky'] }); // Twitch can return names in any case
+  const h = makeHelix({ clientId: 'id', clientSecret: 'secret', logins: ['silky', 'adapt', 'lacy'], fetchFn: t.fetchFn, log: quiet });
+  const m = await h.refresh();
+  assert.deepEqual([...m], [['silky', 'live'], ['adapt', 'offline'], ['lacy', 'offline']]);
+  assert.equal(t.calls.streams.length, 1);
+  assert.ok(t.calls.streams[0].url.includes('user_login=silky') && t.calls.streams[0].url.includes('user_login=adapt') && t.calls.streams[0].url.includes('user_login=lacy'));
+  assert.equal(t.calls.streams[0].headers['Client-Id'], 'id');
+  assert.equal(t.calls.streams[0].headers.Authorization, 'Bearer tok1');
+  await h.refresh();
+  assert.equal(t.calls.token, 1, 'the token is reused');
+});
+
+test('twitch api: an expired token is replaced once; errors return null and never throw', async () => {
+  const { makeHelix } = await import('../collector/twitch.mjs');
+  const t = fakeTwitch({ live: ['adapt'], expireFirstToken: true });
+  const h = makeHelix({ clientId: 'id', clientSecret: 's', logins: ['adapt'], fetchFn: t.fetchFn, log: quiet });
+  assert.equal((await h.refresh()).get('adapt'), 'live');
+  assert.equal(t.calls.token, 2);
+  const bad = makeHelix({ clientId: 'id', clientSecret: 'wrong', logins: ['adapt'], fetchFn: fakeTwitch({ tokenFails: true }).fetchFn, log: quiet });
+  assert.equal(await bad.refresh(), null);
+  assert.equal(bad.info.ok, false);
+  assert.match(bad.info.lastError, /token request failed/);
+  assert.equal(await bad.status('adapt'), null);
+  const down = makeHelix({ clientId: 'id', clientSecret: 's', logins: ['adapt'], fetchFn: fakeTwitch({ streamsStatus: 503 }).fetchFn, log: quiet });
+  assert.equal(await down.refresh(), null);
+});
+
+test('twitch api: needs both environment values; the collector uses it first and decapi as the fallback', async () => {
+  const { helixFromEnv } = await import('../collector/twitch.mjs');
+  const { checkTwitch, setTwitchProvider } = await import('../collector/collect.mjs');
+  assert.equal(helixFromEnv({}, ['a']), null);
+  assert.equal(helixFromEnv({ TWITCH_CLIENT_ID: 'x' }, ['a']), null);
+  assert.ok(helixFromEnv({ TWITCH_CLIENT_ID: 'x', TWITCH_CLIENT_SECRET: 'y' }, ['a']));
+  const decapi = async () => ({ ok: true, status: 200, text: 'aa is offline' });
+  const t = fakeTwitch({ live: ['aa'] });
+  const h = (await import('../collector/twitch.mjs')).makeHelix({ clientId: 'i', clientSecret: 's', logins: ['aa'], fetchFn: t.fetchFn, cacheMs: 0, log: quiet });
+  setTwitchProvider(h);
+  const health = { ok: 0, failed: [] };
+  assert.equal(await checkTwitch('aa', decapi, health), 'live', 'the official answer wins over decapi');
+  t.state.live = []; // Twitch API now fails
+  const broken = (await import('../collector/twitch.mjs')).makeHelix({ clientId: 'i', clientSecret: 's', logins: ['aa'], fetchFn: fakeTwitch({ streamsStatus: 500 }).fetchFn, cacheMs: 0, log: quiet });
+  setTwitchProvider(broken);
+  assert.equal(await checkTwitch('aa', decapi, { ok: 0, failed: [] }), 'offline', 'falls back to decapi');
+  setTwitchProvider(null);
+});
+
+test('twitch api: a quick round flips a member live then offline without touching other platforms', async () => {
+  const { pollTwitchOnce } = await import('../server/live-server.mjs');
+  const { makeHelix } = await import('../collector/twitch.mjs');
+  const config = { members: [{ id: 'silky', twitch: 'silky', kick: 'silky', channels: [] }, { id: 'adapt', twitch: 'adapt', channels: [] }] };
+  const t = fakeTwitch({ live: [] });
+  const h = makeHelix({ clientId: 'i', clientSecret: 's', logins: ['silky', 'adapt'], fetchFn: t.fetchFn, cacheMs: 0, log: quiet });
+  const state = { checks: { silky: { Kick: 'offline' } }, live: {}, generatedAt: null };
+  assert.equal(await pollTwitchOnce({ config, helix: h, state, nowIso: '2026-12-15T20:38:00.000Z' }), true);
+  assert.equal(state.live.silky.status, 'offline');
+  t.state.live = ['silky'];
+  await pollTwitchOnce({ config, helix: h, state, nowIso: '2026-12-15T20:38:10.000Z' });
+  assert.equal(state.live.silky.status, 'live');
+  assert.equal(state.live.silky.platforms.find((p) => p.platform === 'Kick').status, 'offline');
+  t.state.live = [];
+  await pollTwitchOnce({ config, helix: h, state, nowIso: '2026-12-15T20:38:20.000Z' });
+  assert.equal(state.live.silky.status, 'offline', 'offline shows on the very next round, no holding');
+  assert.equal(state.generatedAt, '2026-12-15T20:38:20.000Z');
+  // If Twitch does not answer, nothing changes.
+  const down = makeHelix({ clientId: 'i', clientSecret: 's', logins: ['silky'], fetchFn: fakeTwitch({ streamsStatus: 500 }).fetchFn, cacheMs: 0, log: quiet });
+  assert.equal(await pollTwitchOnce({ config, helix: down, state, nowIso: '2026-12-15T20:39:00.000Z' }), false);
+  assert.equal(state.generatedAt, '2026-12-15T20:38:20.000Z');
+});

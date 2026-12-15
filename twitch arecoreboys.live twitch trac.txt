@@ -1,0 +1,4 @@
+twitch arecoreboys.live twitch tracker
+
+client id: r71tv20bnigl46o539hgrgbw2um6nv
+secret: fbl6ym4p6orae9na6sh0ohspsbslz4
