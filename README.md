@@ -70,7 +70,7 @@ node --test test/collector.test.mjs     # run the tests
 | Data | Source | Account needed |
 |---|---|---|
 | Videos, views, upload dates | YouTube's public RSS feed, long-form uploads only (`UULF…` playlist, so no Shorts) | No |
-| Twitch live | [decapi.me](https://decapi.me), a free public Twitch helper | No |
+| Twitch live | Twitch's official API, asked by the server (falls back to [decapi.me](https://decapi.me), a free public Twitch helper) | A free Twitch app key, kept on the server only |
 | Kick live | Kick's public channel endpoint | No |
 | YouTube live | Each channel's public `youtube.com/channel/<id>/live` page | No |
 | Subscriber counts | Each channel's public `/live` page (already loaded for the live check) | No |
@@ -80,7 +80,7 @@ node --test test/collector.test.mjs     # run the tests
 
 | What | Updated by | Delay |
 |---|---|---|
-| Who is live (Twitch, Kick, YouTube) | The server, every 30-60 seconds (`/live.json`) | about 1 minute |
+| Who is live | The server (`/live.json`): Twitch every 10 seconds, Kick every 30, YouTube every 60 | Twitch about 10-40 seconds, others about 1 minute |
 | Videos, thumbnails, subscriber and view counts | The server, every 3 minutes (`/data.json`) | about 3-5 minutes |
 | Backup copy | GitHub Actions (on every push, plus a schedule GitHub may delay for hours) | varies |
 
@@ -89,8 +89,8 @@ asking Twitch and Kick from the visitor's browser, and everything else to the Gi
 
 ### Trade-offs to know about
 
-- **The live sources are unofficial.** decapi.me and Kick's endpoint are free and need no key, but either could change or rate-limit without notice. If that happens, the site shows "Status unavailable" instead of breaking.
-  - **Twitch backup:** create a free app at dev.twitch.tv. Store its Client ID and Secret as **repo secrets**, never in the code. Switch the Twitch check to the official Helix API.
+- **Twitch uses the official API; Kick and YouTube do not.** Kick's endpoint and YouTube's pages are free and need no key, but could change or rate-limit without notice. If that happens, the site shows "Status unavailable" instead of breaking.
+  - **Twitch keys:** the server needs a free Twitch app's Client ID and Secret. They live only in a file on the server (`/etc/corelive.env`, see `server/README.md`), never in the repository. Without them the server uses decapi.me, which can lag several minutes.
 - **The server is one machine.** If it is down, the site keeps working from the GitHub copy (slower updates). Check `/health` on the server's address to see when each job last ran.
 - **The CORE uploads page isn't an official API either.** RSS only lists the latest 15 videos, so older CORE videos come from that page, with rounded view counts and dates ("2 months ago"). If it can't be read, the site keeps the last good list and still adds new uploads from RSS.
 - **YouTube's `/live` page isn't an official API.** If YouTube changes that page, the YouTube check reports "unknown" and the site falls back to Twitch/Kick status. It never shows someone as live by mistake.

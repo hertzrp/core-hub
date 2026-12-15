@@ -2,7 +2,7 @@
 
 Does two jobs:
 
-- Checks Twitch, Kick and YouTube every 30-60 seconds and serves who is live at `/live.json`.
+- Checks Twitch (every 10 seconds, official API when keys are set), Kick (30 seconds) and YouTube (60 seconds) and serves who is live at `/live.json`.
 - Runs the full collector every 3 minutes (videos, thumbnails, subscriber and view counts) and
   serves it at `/data.json`. Change the pace with `DATA_INTERVAL_MS` (minimum 60000).
 
@@ -84,20 +84,14 @@ and run `sudo systemctl restart corelive`.
 
 Without this, Twitch is checked through decapi.me, which can lag 4-5 minutes. With it, Twitch is asked directly every 10 seconds (one request for all members).
 
-1. Create a free app at https://dev.twitch.tv/console (OAuth Redirect URL `http://localhost`, category Website Integration) and copy its Client ID and Client Secret.
-2. On the server create `/etc/corelive.env` (root only, never in the repository):
+1. Create a free app at https://dev.twitch.tv/console (OAuth Redirect URL must be HTTPS, for example `https://arecoreboys.live`; category Website Integration; client type Confidential; the account needs two-factor authentication on) and copy its Client ID and Client Secret.
+2. On the server create `/etc/corelive.env` (root only, never in the repository). This block asks for the two values without showing the secret or saving it in the shell history:
 
    ```
-   sudo nano /etc/corelive.env
+   read -p "Client ID: " CID; read -s -p "Client Secret: " SEC; echo; printf 'TWITCH_CLIENT_ID=%s\nTWITCH_CLIENT_SECRET=%s\n' "$CID" "$SEC" | sudo tee /etc/corelive.env >/dev/null; sudo chmod 600 /etc/corelive.env; sudo chown root:root /etc/corelive.env; unset CID SEC; echo saved
    ```
-   ```
-   TWITCH_CLIENT_ID=your-client-id
-   TWITCH_CLIENT_SECRET=your-client-secret
-   ```
-   ```
-   sudo chmod 600 /etc/corelive.env
-   sudo chown root:root /etc/corelive.env
-   ```
+
+   Never save the secret in a file inside the project folder (it can end up in the public repository). To rotate it, use New Secret in the Twitch console, then run the block again and `sudo systemctl restart corelive`.
 3. Copy the updated service file and restart:
 
    ```
