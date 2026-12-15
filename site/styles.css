@@ -338,3 +338,5 @@ body { font-size: 14px; }
 /* Live profile: the picture links to the stream */
 .av-link { display: block; border-radius: 50%; flex: none; transition: transform .15s ease; }
 .av-link:hover { transform: scale(1.03); }
+.credit { white-space: nowrap; }
+.credit-logo { display: inline-block; height: 1.5em; width: auto; vertical-align: -0.4em; margin-left: 3px; }
