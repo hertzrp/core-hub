@@ -313,7 +313,8 @@
   function renderFreshness() {
     var d = state.data;
     var stale = Date.now() - Date.parse(d.generatedAt) > 60 * 60 * 1000;
-    $('freshness').textContent = (stale ? 'Data may be out of date · last updated ' : 'Updated ') + ago(d.generatedAt);
+    // Hidden while the data is fresh; it only appears as a warning if the data is more than an hour old.
+    $('freshness').textContent = stale ? 'Data may be out of date · last updated ' + ago(d.generatedAt) : '';
   }
 
   function render() {
