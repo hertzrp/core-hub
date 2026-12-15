@@ -105,6 +105,13 @@
           "kind": "Discord",
           "handle": "adapt",
           "url": "https://discord.gg/adapt"
+        },
+        {
+          "kind": "Website",
+          "label": "Merch",
+          "handle": "adaptordie.store",
+          "url": "https://www.adaptordie.store",
+          "icon": "assets/icons/adapt-merch.png"
         }
       ]
     },
