@@ -19,3 +19,9 @@ HANDOFF.md
 *.webm
 *.avi
 *.m4v
+
+# Never commit secrets or notes holding keys
+twitch*.txt
+*secret*
+*.env
+.env*
