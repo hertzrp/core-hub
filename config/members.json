@@ -374,7 +374,8 @@
         {
           "kind": "Website",
           "handle": "mar3lg.co",
-          "url": "https://mar3lg.co"
+          "url": "https://mar3lg.co",
+          "icon": "assets/icons/marlon-m3.png"
         }
       ]
     },
