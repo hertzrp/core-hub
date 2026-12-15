@@ -517,11 +517,26 @@
     window.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
   }
 
+  // Visit counting with GoatCounter (no cookies, no personal data). The page switches views by changing
+  // the part after '#', so each view is counted here. Only the real site's addresses are counted, and
+  // nothing happens if the counter script is blocked or has not loaded.
+  var lastTracked = '';
+  function track() {
+    if (!/(^|\.)arecoreboys\.live$|^hertzrp\.github\.io$/.test(location.hostname)) return;
+    var path = '/' + (state.filter || 'core');
+    var gc = window.goatcounter;
+    if (path === lastTracked || !gc || typeof gc.count !== 'function') return;
+    lastTracked = path;
+    gc.count({ path: path });
+  }
+  window.addEventListener('load', track);
+
   function setFilter(id, push) {
     if (id !== state.filter) state.corePage = 0;
     state.filter = id; state.socialOpen = {};
     if (push) history.replaceState(null, '', '#' + id);
     render();
+    track();
   }
   window.addEventListener('hashchange', function () { setFilter((location.hash || '#core').slice(1).toLowerCase(), false); });
 

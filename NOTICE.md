@@ -19,3 +19,8 @@ other platform shown on the site.
 
 ## No endorsement of data accuracy
 Live status, video lists and counts are read from public pages and can be delayed or wrong.
+
+## Privacy
+The site sets no cookies. It counts visits with GoatCounter (https://www.goatcounter.com), a privacy-friendly
+counter that does not use cookies or store personal data. Your browser also asks this site's server for the
+latest live status and data; those requests are not tied to a name or account.
