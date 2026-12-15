@@ -118,6 +118,7 @@
     {
       "id": "stableronaldo",
       "name": "StableRonaldo",
+      "channelOrder": "manual",
       "shortName": "Stable",
       "avatar": "assets/stableronaldo.png",
       "tagline": "Streams, reacts, and exotic cars on The Stable.",
@@ -146,20 +147,20 @@
           "avatar": "assets/ch-stable-original.jpg"
         },
         {
-          "id": "UCTiWiQy8LVRVRsTERuow16w",
-          "handle": "@TheStableYT",
-          "name": "The Stable",
-          "role": "Cars",
-          "subs": "269K",
-          "avatar": "assets/ch-the-stable.jpg"
-        },
-        {
           "id": "UCTWPP2qKNdc781NMVDGFAwg",
           "handle": "@StableRonaIdoMore",
           "name": "Stable Ronaldo More",
           "role": "Extras",
           "subs": "58.6K",
           "avatar": "assets/ch-stable-more.jpg"
+        },
+        {
+          "id": "UCTiWiQy8LVRVRsTERuow16w",
+          "handle": "@TheStableYT",
+          "name": "The Stable",
+          "role": "Cars",
+          "subs": "269K",
+          "avatar": "assets/ch-the-stable.jpg"
         }
       ],
       "socials": [
@@ -289,6 +290,7 @@
     {
       "id": "marlon",
       "name": "Marlon",
+      "channelOrder": "manual",
       "avatar": "assets/marlon.png",
       "tagline": "GTA marathons, IRL trips, and Fat & Fit with Lacy.",
       "tags": [
@@ -308,20 +310,20 @@
           "avatar": "assets/ch-marlon-main.jpg"
         },
         {
-          "id": "UCvqrTz9MEd4UPseqJpckk_g",
-          "handle": "@OtherSideOfMarlon",
-          "name": "Other Side of Marlon",
-          "role": "IRL",
-          "subs": "166K",
-          "avatar": "assets/ch-other-side-of-marlon.jpg"
-        },
-        {
           "id": "UCSTR08UDFFDEVmyq88gxftQ",
           "handle": "@MarlonVODs",
           "name": "Marlon VODs",
           "role": "Full streams",
           "subs": "66.1K",
           "avatar": "assets/ch-marlon-vods.jpg"
+        },
+        {
+          "id": "UCvqrTz9MEd4UPseqJpckk_g",
+          "handle": "@OtherSideOfMarlon",
+          "name": "Other Side of Marlon",
+          "role": "IRL",
+          "subs": "166K",
+          "avatar": "assets/ch-other-side-of-marlon.jpg"
         },
         {
           "id": "UCOSuNtXceGyDfgjMM06bE9g",

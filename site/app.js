@@ -245,10 +245,13 @@
     });
   })();
 
+  // Channels sort by subscribers, biggest first. A member with "channelOrder": "manual" in the config
+  // keeps the order written there instead. Channels that stopped posting always go last.
   function sortedChannels(m) {
-    return m.channels.slice().sort(function (a, b) {
-      return (a.inactive - b.inactive) || (subsToNumber(b.subs) - subsToNumber(a.subs));
-    });
+    var manual = m.channelOrder === 'manual';
+    return m.channels.map(function (c, i) { return { c: c, i: i }; }).sort(function (a, b) {
+      return (a.c.inactive - b.c.inactive) || (manual ? 0 : (subsToNumber(b.c.subs) - subsToNumber(a.c.subs))) || (a.i - b.i);
+    }).map(function (x) { return x.c; });
   }
 
   function renderMember(m) {
