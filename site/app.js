@@ -41,6 +41,9 @@
     liveNow: {},     // browser live checks: { memberId: { Twitch: {status, at}, Kick: {status, at} } }
     error: null
   };
+  // Previewing on your own computer (Live Server): the saved data file in the folder is old, so also read the
+  // live server's data. Visitors never see this; it only runs on localhost.
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) state.serverDataUrl = 'https://api.arecoreboys.live/data.json';
 
   // ---------- helpers ----------
   function esc(v) {

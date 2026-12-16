@@ -6,9 +6,12 @@ A fan hub for CORE: Adapt, StableRonaldo, Lacy, Marlon, JasonTheWeen and Silky. 
 - the newest long-form videos from every YouTube channel,
 - every social link, in one place.
 
-**No API keys.** GitHub hosts the site for free (GitHub Pages). A small always-on server (the Oracle server, see
-`server/README.md` and `HANDOFF.md`) keeps live status fresh to about 30 seconds and everything else to about
-3 minutes. GitHub Actions still builds a backup copy of the data, which the site uses if that server is down.
+**One API key, kept on the server.** GitHub hosts the site for free (GitHub Pages). A small always-on server (the
+Oracle server, see `server/README.md`) keeps live status fresh (Twitch to about 10-40 seconds, Kick and YouTube to about
+a minute) and everything else to about 3 minutes. The only key is a free Twitch app's Client ID and Secret, which live
+in a private file on that server and never in this repository (without them, Twitch falls back to a slower public
+helper). Everything else uses public pages and feeds that need no account. GitHub Actions still builds a backup copy of
+the data, which the site uses if that server is down.
 
 ```
 config/members.json         ← the only file you normally edit

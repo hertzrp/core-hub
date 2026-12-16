@@ -95,7 +95,7 @@ async function main() {
   const PORT = Number(process.env.PORT || 8787);
   const HOST = process.env.HOST || '127.0.0.1';
   // Websites allowed to read this server from a browser (comma separated).
-  const ORIGINS = (process.env.ALLOWED_ORIGIN || 'https://hertzrp.github.io,https://arecoreboys.live,https://www.arecoreboys.live')
+  const ORIGINS = (process.env.ALLOWED_ORIGIN || 'https://hertzrp.github.io,https://arecoreboys.live,https://www.arecoreboys.live,http://127.0.0.1:5500,http://localhost:5500,http://127.0.0.1:8000,http://localhost:8000')
     .split(',').map((o) => o.trim()).filter(Boolean);
   const STATE_FILE = resolve(process.env.STATE_FILE || join(HERE, 'live-state.json'));
   const base = makeFetcher();
