@@ -126,6 +126,41 @@ export function agoToIso(text, nowIso) {
   return new Date(Date.parse(nowIso) - Number(m[1]) * unit * 1000).toISOString();
 }
 
+// "12:34" or "1:02:03" -> seconds. Anything else ("LIVE", "UPCOMING", empty) -> null.
+export function parseDuration(text) {
+  if (typeof text !== 'string') return null;
+  const m = text.trim().match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const sec = (Number(m[1] || 0) * 3600) + (Number(m[2]) * 60) + Number(m[3]);
+  return sec >= 1 && sec <= 172800 ? sec : null;
+}
+
+// Finds a video's length anywhere inside one entry of YouTube's page data (the layout has changed
+// before, so this looks for the length in every place it has appeared rather than one fixed spot).
+export function findDuration(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  if (entry.lengthSeconds != null && /^\d+$/.test(String(entry.lengthSeconds))) {
+    const n = Number(entry.lengthSeconds);
+    if (n >= 1 && n <= 172800) return n;
+  }
+  const scan = (o, depth = 0) => {
+    if (!o || typeof o !== 'object' || depth > 12) return null;
+    for (const k in o) {
+      const v = o[k];
+      if (typeof v === 'string') {
+        if (k === 'simpleText' || k === 'text' || k === 'content') { const d = parseDuration(v); if (d != null) return d; }
+      } else if (v && typeof v === 'object') {
+        const d = scan(v, depth + 1);
+        if (d != null) return d;
+      }
+    }
+    return null;
+  };
+  // Only the parts of an entry that hold the length: never the title or other text.
+  if (typeof entry.lengthText === 'string') return parseDuration(entry.lengthText);
+  return scan(entry.lengthText) ?? scan(entry.thumbnailOverlays) ?? scan(entry.contentImage);
+}
+
 export function parseUploadsPage(html, nowIso) {
   if (typeof html !== 'string') return null;
   const m = html.match(/ytInitialData\s*=\s*(\{.+?\});\s*<\/script>/s);
@@ -148,14 +183,14 @@ export function parseUploadsPage(html, nowIso) {
         if (views == null && /views?\b/i.test(label)) views = parseCompactNumber(label);
         if (!published && /ago/i.test(label)) published = agoToIso(label, nowIso);
       }
-      push({ id: l.contentId, title: decodeEntities(md?.title?.content || '').trim(), published, views, approx: true });
+      push({ id: l.contentId, title: decodeEntities(md?.title?.content || '').trim(), published, views, duration: findDuration(l.contentImage ? { contentImage: l.contentImage } : l), approx: true });
       return;
     }
     if (o.playlistVideoRenderer) {
       const v = o.playlistVideoRenderer;
       const info = (v.videoInfo?.runs || []).map((r) => r.text).join('');
       const [viewsText = '', agoText = ''] = info.split('•').map((x) => x.trim());
-      push({ id: v.videoId, title: decodeEntities((v.title?.runs || []).map((r) => r.text).join('') || v.title?.simpleText || '').trim(), published: agoToIso(agoText, nowIso), views: parseCompactNumber(viewsText), approx: true });
+      push({ id: v.videoId, title: decodeEntities((v.title?.runs || []).map((r) => r.text).join('') || v.title?.simpleText || '').trim(), published: agoToIso(agoText, nowIso), views: parseCompactNumber(viewsText), duration: findDuration(v), approx: true });
       return;
     }
     for (const k in o) walk(o[k]);
@@ -170,11 +205,56 @@ export function buildArchive({ page, rss, prevArchive }) {
   const base = page && page.length ? page : (prevArchive || []);
   const merged = base.map((v) => {
     const r = exact.get(v.id);
-    return r ? { ...r } : { id: v.id, title: v.title, published: v.published || null, views: v.views ?? null, approx: true };
+    const dur = r?.duration ?? v.duration ?? null;
+    const out = r ? { ...r } : { id: v.id, title: v.title, published: v.published || null, views: v.views ?? null, approx: true };
+    if (dur != null) out.duration = dur;
+    return out;
   });
   const have = new Set(merged.map((v) => v.id));
   const newer = (rss || []).filter((v) => !have.has(v.id)).map((v) => ({ ...v }));
   return [...newer, ...merged]; // RSS-only videos are the newest; the page is already newest first
+}
+
+// ---------- Video lengths ----------
+// The RSS feed has no video length, but each channel's uploads page does. A video's length never
+// changes, so it is remembered from the previous data; a channel's page is only asked for when one
+// of its shown videos has no length yet, and not again for the same gap within 30 minutes.
+const DURATION_TRIED = new Map();
+
+export async function collectDurations({ videosById, corePage, prev, fetcher, nowIso, health, coreId, tried = DURATION_TRIED, retryMs = 30 * 60 * 1000 }) {
+  const known = new Map();
+  const remember = (v) => { if (v && v.id && Number.isFinite(v.duration) && v.duration > 0) known.set(v.id, v.duration); };
+  for (const ch of [prev?.core?.channel, ...(prev?.members || []).flatMap((m) => m.channels || [])]) {
+    for (const v of ch?.videos || []) remember(v);
+    for (const v of ch?.allVideos || []) remember(v);
+  }
+  for (const v of corePage || []) remember(v);
+
+  const now = Date.parse(nowIso);
+  for (const id of Object.keys(videosById)) {
+    if (id === 'full' || id === coreId) continue; // the CORE page is already read for its archive
+    const missing = (videosById[id] || []).filter((v) => !known.has(v.id)).map((v) => v.id);
+    if (!missing.length) continue;
+    const key = id + '|' + missing.join(',');
+    if (tried.has(key) && now - tried.get(key) < retryMs) continue;
+    tried.set(key, now);
+    const res = await fetcher(uploadsPageUrl(id));
+    const page = res.ok ? parseUploadsPage(res.text, nowIso) : null;
+    if (page && page.length) {
+      for (const v of page) remember(v);
+      health.ok++;
+    } else {
+      health.failed.push({ channel: id, status: res.status, error: res.error || (page ? 'no videos found' : 'unreadable page') });
+    }
+    await sleep(250);
+  }
+
+  const apply = (list) => { for (const v of list || []) { const d = known.get(v.id); if (d != null) v.duration = d; } };
+  for (const id of Object.keys(videosById)) {
+    if (id === 'full') { for (const cid of Object.keys(videosById.full)) apply(videosById.full[cid]); }
+    else apply(videosById[id]);
+  }
+  return known;
 }
 
 async function collectCoreArchive(channelId, fetcher, nowIso, health) {
@@ -453,7 +533,8 @@ export async function run(argv = process.argv.slice(2), nowIso = new Date().toIS
     kick: { ok: 0, failed: [] },
     youtubeLive: { ok: 0, failed: [] },
     coreArchive: { ok: 0, failed: [] },
-    subscribers: { ok: 0, failed: [] }
+    subscribers: { ok: 0, failed: [] },
+    durations: { ok: 0, failed: [] }
   };
   const subsById = {};
 
@@ -475,6 +556,7 @@ export async function run(argv = process.argv.slice(2), nowIso = new Date().toIS
   const videosById = await collectYouTube(channelIds, fetcher, limit, health.youtube);
   await checkCoreSubscribers(config.core.channel, fetcher, subsById, health.subscribers);
   const corePage = await collectCoreArchive(config.core.channel.id, fetcher, nowIso, health.coreArchive);
+  await collectDurations({ videosById, corePage, prev, fetcher, nowIso, health: health.durations, coreId: config.core.channel.id });
 
   for (const [name, h] of Object.entries(health)) {
     const prevH = prev?.sources?.[name];

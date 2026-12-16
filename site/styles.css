@@ -340,3 +340,4 @@ body { font-size: 14px; }
 .av-link:hover { transform: scale(1.03); }
 .credit { white-space: nowrap; }
 .credit-logo { display: inline-block; height: 1.5em; width: auto; vertical-align: -0.4em; margin-left: 3px; }
+.dur { position: absolute; right: 8px; bottom: 8px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; padding: 4px 6px; border-radius: 6px; background: rgba(0, 0, 0, .82); color: #FFFFFF; }

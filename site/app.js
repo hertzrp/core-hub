@@ -146,11 +146,20 @@
 
   // ---------- render: videos ----------
   // newFlag: true/false forces the NEW badge on/off; leave it out to use the 48-hour rule.
+  // 754 -> "12:34", 3723 -> "1:02:03". Nothing when the length is unknown.
+  function fmtDuration(sec) {
+    sec = Number(sec);
+    if (!isFinite(sec) || sec < 1) return '';
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
+    return (h ? h + ':' + (m < 10 ? '0' : '') + m : m) + ':' + (s < 10 ? '0' : '') + s;
+  }
+
   function videoCard(v, channel, av, showChannel, newFlag) {
     var meta = (showChannel ? esc(channel.name) + ' · ' : '') + (v.views != null ? compact(v.views) + ' views · ' : '') + ago(v.published);
     return '<a class="vid" href="https://www.youtube.com/watch?v=' + encodeURIComponent(v.id) + '" target="_blank" rel="noopener">' +
       '<div class="thumb"><img src="https://i.ytimg.com/vi/' + encodeURIComponent(v.id) + '/mqdefault.jpg" alt="" loading="lazy" width="320" height="180">' +
-      ((newFlag == null ? isNew(v.published) : newFlag) ? '<span class="new">NEW</span>' : '') + '</div>' +
+      ((newFlag == null ? isNew(v.published) : newFlag) ? '<span class="new">NEW</span>' : '') +
+      (fmtDuration(v.duration) ? '<span class="dur">' + fmtDuration(v.duration) + '</span>' : '') + '</div>' +
       (av ? '<div class="vid-row">' + av + '<div><div class="vid-title">' + esc(v.title) + '</div><div class="vid-meta">' + meta + '</div></div></div>'
           : '<div class="vid-title">' + esc(v.title) + '</div><div class="vid-meta">' + meta + '</div>') + '</a>';
   }

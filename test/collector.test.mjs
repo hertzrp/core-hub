@@ -417,3 +417,83 @@ test('twitch api: a quick round flips a member live then offline without touchin
   assert.equal(await pollTwitchOnce({ config, helix: down, state, nowIso: '2026-12-15T20:39:00.000Z' }), false);
   assert.equal(state.generatedAt, '2026-12-15T20:38:20.000Z');
 });
+
+// ---------- Video lengths ----------
+
+const pageWith = (renderers) => `<html><script>var ytInitialData = ${JSON.stringify({ contents: renderers })};</script></html>`;
+
+test('video length: times parse, and anything else is ignored', async () => {
+  const { parseDuration } = await import('../collector/collect.mjs');
+  assert.equal(parseDuration('0:45'), 45);
+  assert.equal(parseDuration('12:34'), 754);
+  assert.equal(parseDuration('1:02:03'), 3723);
+  assert.equal(parseDuration(' 8:05 '), 485);
+  for (const bad of ['LIVE', 'UPCOMING', '', null, undefined, '1.2M views', 'Episode 1:23 recap', '0:00', '99:99:99:99']) assert.equal(parseDuration(bad), null, String(bad));
+});
+
+test('video length: found in each layout YouTube has used, and never read from a title', async () => {
+  const { findDuration, parseUploadsPage } = await import('../collector/collect.mjs');
+  assert.equal(findDuration({ lengthSeconds: '754' }), 754);
+  assert.equal(findDuration({ lengthText: { simpleText: '12:34' } }), 754);
+  assert.equal(findDuration({ thumbnailOverlays: [{ thumbnailOverlayTimeStatusRenderer: { text: { simpleText: '1:02:03' } } }] }), 3723);
+  assert.equal(findDuration({ contentImage: { thumbnailViewModel: { overlays: [{ thumbnailBottomOverlayViewModel: { badges: [{ thumbnailBadgeViewModel: { text: '9:59' } }] } }] } } }), 599);
+  assert.equal(findDuration({ title: { runs: [{ text: '3:45' }] }, videoInfo: { runs: [{ text: '1.2M views' }] } }), null);
+  assert.equal(findDuration({ lengthText: { simpleText: 'LIVE' } }), null);
+  assert.equal(findDuration(null), null);
+
+  const old = pageWith([{ playlistVideoRenderer: { videoId: 'aaaaaaaaaaa', title: { runs: [{ text: 'Old layout' }] }, videoInfo: { runs: [{ text: '1.2M views' }, { text: ' • ' }, { text: '2 days ago' }] }, lengthText: { simpleText: '14:21' }, lengthSeconds: '861' } }]);
+  const next = pageWith([{ lockupViewModel: { contentId: 'bbbbbbbbbbb', contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
+    contentImage: { thumbnailViewModel: { overlays: [{ thumbnailBottomOverlayViewModel: { badges: [{ thumbnailBadgeViewModel: { text: '21:05' } }] } }] } },
+    metadata: { lockupMetadataViewModel: { title: { content: 'New layout' }, metadata: { contentMetadataViewModel: { metadataRows: [{ metadataParts: [{ text: { content: '3.4K views' } }, { text: { content: '5 hours ago' } }] }] } } } } } }]);
+  const o = parseUploadsPage(old, '2026-12-15T00:00:00.000Z');
+  const n = parseUploadsPage(next, '2026-12-15T00:00:00.000Z');
+  assert.equal(o[0].duration, 861);
+  assert.equal(n[0].duration, 1265);
+  const none = parseUploadsPage(pageWith([{ playlistVideoRenderer: { videoId: 'ccccccccccc', title: { simpleText: 'No length here' } } }]), '2026-12-15T00:00:00.000Z');
+  assert.equal(none[0].duration, null, 'a missing length stays missing');
+});
+
+test('video length: remembered from before, asked for only when missing, and never loops', async () => {
+  const { collectDurations } = await import('../collector/collect.mjs');
+  const pageFor = (items) => pageWith(items.map(([id, len]) => ({ playlistVideoRenderer: { videoId: id, title: { simpleText: 'T ' + id }, videoInfo: { runs: [{ text: '10 views' }, { text: ' • ' }, { text: '1 day ago' }] }, lengthText: { simpleText: len } } })));
+  const calls = [];
+  const fetcher = async (url) => { calls.push(url); return { ok: true, status: 200, text: pageFor([['nnnnnnnnnnn', '5:00'], ['ooooooooooo', '7:30']]) }; };
+  const videosById = { UCaaaaaaaaaaaaaaaaaaaaaa: [{ id: 'nnnnnnnnnnn' }, { id: 'ooooooooooo' }, { id: 'kkkkkkkkkkk' }], full: {} };
+  videosById.full.UCaaaaaaaaaaaaaaaaaaaaaa = videosById.UCaaaaaaaaaaaaaaaaaaaaaa;
+  const prev = { members: [{ channels: [{ videos: [{ id: 'kkkkkkkkkkk', duration: 601 }] }] }] };
+  const health = { ok: 0, failed: [] };
+  const tried = new Map();
+  const args = { videosById, corePage: null, prev, fetcher, nowIso: '2026-12-15T00:00:00.000Z', health, coreId: 'UCcore', tried };
+  await collectDurations(args);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(videosById.UCaaaaaaaaaaaaaaaaaaaaaa.map((v) => v.duration), [300, 450, 601]);
+  // Everything is known now (and remembered from `prev`), so nothing more is requested.
+  calls.length = 0;
+  await collectDurations({ ...args, prev: { members: [{ channels: [{ videos: videosById.UCaaaaaaaaaaaaaaaaaaaaaa }] }] } });
+  assert.equal(calls.length, 0);
+  // A video whose length the page never gives is asked about once, not every run.
+  const stuck = { UCbbbbbbbbbbbbbbbbbbbbbb: [{ id: 'zzzzzzzzzzz' }], full: {} };
+  const empty = async (url) => { calls.push(url); return { ok: true, status: 200, text: pageFor([['yyyyyyyyyyy', '1:00']]) }; };
+  await collectDurations({ ...args, videosById: stuck, prev: null, fetcher: empty });
+  await collectDurations({ ...args, videosById: stuck, prev: null, fetcher: empty });
+  assert.equal(calls.length, 1, 'same gap within 30 minutes is not retried');
+  assert.equal(stuck.UCbbbbbbbbbbbbbbbbbbbbbb[0].duration, undefined);
+  // A failed page is counted and changes nothing.
+  const down = async () => ({ ok: false, status: 503, text: '' });
+  const h2 = { ok: 0, failed: [] };
+  const v3 = { UCcccccccccccccccccccccc: [{ id: 'qqqqqqqqqqq' }], full: {} };
+  await collectDurations({ ...args, videosById: v3, prev: null, fetcher: down, health: h2 });
+  assert.equal(h2.failed.length, 1);
+  assert.equal(v3.UCcccccccccccccccccccccc[0].duration, undefined);
+});
+
+test('video length: the CORE archive keeps lengths from the page and from earlier runs', async () => {
+  const { buildArchive } = await import('../collector/collect.mjs');
+  const page = [{ id: 'a1', title: 'A', published: '2026-12-01T00:00:00.000Z', views: 10, duration: 100 }, { id: 'b2', title: 'B', published: '2026-11-01T00:00:00.000Z', views: 5, duration: 200 }];
+  const rss = [{ id: 'a1', title: 'A', published: '2026-12-01T00:00:00.000Z', views: 12 }, { id: 'n9', title: 'New', published: '2026-12-10T00:00:00.000Z', views: 1, duration: 60 }];
+  const out = buildArchive({ page, rss, prevArchive: null });
+  assert.deepEqual(out.map((v) => [v.id, v.duration]), [['n9', 60], ['a1', 100], ['b2', 200]]);
+  assert.equal(out.find((v) => v.id === 'a1').views, 12, 'exact RSS data still wins');
+  const fallback = buildArchive({ page: null, rss: [], prevArchive: out });
+  assert.deepEqual(fallback.map((v) => v.duration), [60, 100, 200], 'lengths survive when the page cannot be read');
+});
