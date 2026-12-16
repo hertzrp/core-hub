@@ -74,6 +74,7 @@ node --test test/collector.test.mjs     # run the tests
 | Kick live | Kick's public channel endpoint | No |
 | YouTube live | Each channel's public `youtube.com/channel/<id>/live` page | No |
 | Subscriber counts | Each channel's public `/live` page (already loaded for the live check) | No |
+| Video lengths | Each channel's public uploads page, read once per new video and then remembered | No |
 | Every CORE group video | The CORE channel's public long-form uploads page (`youtube.com/playlist?list=UULF…`) | No |
 
 ### How fast things update
