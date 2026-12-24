@@ -343,7 +343,7 @@
 
   // ---------- start ----------
   getJson('../wiki-data.json').then(function (j) {
-    W = j; state.open = W.members[0].key;
+    W = j; state.open = null;
     renderTitle(); render();
   }).catch(function () {
     root.innerHTML = '<p class="notice">Could not load the scoreboard. Please try again in a minute.</p>';
