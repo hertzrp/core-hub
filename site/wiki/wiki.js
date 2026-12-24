@@ -1,0 +1,353 @@
+/* CORE Boys Wiki. Reads wiki-data.json (built from the tracker sheet) and the main site's data.json / live.json. */
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var root = $('wiki');
+  var params = new URLSearchParams(location.search);
+  var MANY = true; // every revealed card stays open until hidden
+  var PER_PAGE = 4;
+  var DEFAULT_LIVE = 'https://api.arecoreboys.live/live.json';
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  var W = null;            // wiki-data.json
+  var site = null;         // newest data.json
+  var state = {
+    open: null,            // open member key
+    shown: {},             // revealed member cards  { 'Lacy:8': true }
+    gOpen: null,           // open guest key
+    gRev: {},              // revealed guest cards (accumulate)
+    gAll: false,           // all guests visible
+    late: {},              // revealed competition winners { n: true }
+    unlocked: {},          // phone: round winners unlocked { n: true }
+    page: 0,
+    ask: null,             // 'members' | 'late'
+    rounds: null,          // competition n whose round popup is open
+    notes: false
+  };
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fmtDate(iso) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(iso || ''); return m ? MONTHS[+m[2] - 1] + ' ' + (+m[3]) : ''; }
+  function pct(x) { return Math.round(x * 100) + '%'; }
+  function one(x) { return (Math.round(x * 10) / 10).toFixed(1); }
+  function plural(n, a, b) { return n + ' ' + (n === 1 ? a : b); }
+  function person(name) { return (W.people && W.people[name]) || { name: name, display: name, avatar: W.unknownAvatar || 'assets/wiki/unknown.svg' }; }
+  function av(name) { var p = person(name); return '../' + (p.avatar || 'assets/wiki/unknown.svg'); }
+  function dn(name) { return person(name).display || name; }
+  function yt(id, t) { return 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) + (t ? '&t=' + Math.floor(t) + 's' : ''); }
+  var PLAY = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1l7 4-7 4z"/></svg>';
+  var CHEV = '<svg class="wchev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg>';
+  function ytBadge() { return '<span class="yt">' + PLAY + '</span>'; }
+  function stack(names, size) {
+    return '<span class="stack">' + names.map(function (n) { return '<img src="' + esc(av(n)) + '" alt="' + esc(dn(n)) + '" title="' + esc(dn(n)) + '">'; }).join('') + '</span>';
+  }
+  function winnerText(names) { return names.length === 1 ? dn(names[0]) + ' won' : names.map(dn).join(', '); }
+  function setOne(map, key) { if (MANY) map[key] = true; else { Object.keys(map).forEach(function (k) { delete map[k]; }); map[key] = true; } }
+
+  // ---------- leaderboard ----------
+  function renderMembers() {
+    var ms = W.members, lead = ms[0].videoWins || 1;
+    var rows = ms.map(function (m) {
+      var top = m.rank <= 3, open = state.open === m.key;
+      var rank = '<span class="rank' + (top ? ' medal medal-' + m.rank + ' sheen' : '') + '">' + m.rank + '</span>';
+      var ring = top ? ' ring-' + m.rank : '';
+      var width = Math.max(0, Math.min(100, m.videoWins / lead * 100));
+      var fill = '<span class="fill' + (top ? ' fill-' + m.rank : '') + '" style="width:' + width.toFixed(1) + '%"></span>';
+      var sub = plural(m.roundWins, 'round win', 'round wins') + ' · ' + pct(m.winRate) + ' · avg ' + one(m.avgPlace);
+      var row = '<div class="lb-row' + (open ? ' open' : '') + '" role="button" tabindex="0" data-act="member" data-key="' + esc(m.key) + '" aria-expanded="' + open + '">' +
+        rank +
+        '<span class="who"><img class="av' + ring + '" src="' + esc(av(m.key)) + '" alt=""><span class="who-text"><span class="nm">' + esc(m.display) + '</span><span class="sub">' + esc(sub) + '</span></span></span>' +
+        '<span class="barwrap"><span class="bar">' + fill + '</span><span class="vw">' + m.videoWins + '</span></span>' +
+        '<span class="c">' + m.roundWins + '</span><span class="c">' + pct(m.winRate) + '</span><span class="c">' + one(m.avgPlace) + '</span>' +
+        CHEV + '</div>';
+      return row + (open ? memberPanel(m) : '');
+    }).join('');
+    var lead0 = ms[0];
+    return '<section class="lb" aria-label="Leaderboard">' +
+      '<div class="lb-head"><span class="hd">Rank</span><span class="hd">Member</span><span class="hd">Video wins*</span><span class="hd c">Round wins</span><span class="hd c">Win rate</span><span class="hd c">Avg place</span><span></span></div>' +
+      rows + '<div class="lb-notes-wrap"><div class="lb-notes' + (state.notes ? ' show-all' : '') + '"><span>*Decided by video wins with round wins being a tie breaker</span><span class="more-note">**Multiple members can win in one video</span><span class="more-note">***Rounds played differ, so win % may not match round wins</span></div>' +
+      '<button type="button" class="lb-notes-more" data-act="notes"><span>' + (state.notes ? 'Show less' : '2 more notes') + '</span></button></div></section>';
+  }
+  function memberPanel(m) {
+    var all = m.wins.length && m.wins.every(function (w) { return state.shown[m.key + ':' + w.n]; });
+    var any = m.wins.some(function (w) { return state.shown[m.key + ':' + w.n]; });
+    var head = '<div class="panel-head"><span class="t">' + plural(m.videoWins, 'video win', 'video wins') + ' · oldest first</span>' +
+      (m.wins.length ? revealCtl('members-all', any, all, state.ask === 'members:' + m.key, 'Reveal all winners?', 'This shows all of ' + esc(m.display) + '\'s ' + m.videoWins + ' video wins.', 'members-yes', m.key) : '') + '</div>';
+    var cards = m.wins.map(function (w, i) {
+      if (!state.shown[m.key + ':' + w.n]) {
+        return '<button type="button" class="wcard hid" data-act="mreveal" data-key="' + esc(m.key) + '" data-n="' + w.n + '"><span class="wthumb">?</span><span class="wmain"><b>Win ' + (i + 1) + '</b><span>Video hidden</span></span><span class="wact">Reveal</span></button>';
+      }
+      var sub = fmtDate(w.date) + ' · ' + (w.with.length ? 'With ' + w.with.map(dn).join(', ') : 'Solo win');
+      return '<div class="wcard"><a class="wthumb" href="' + yt(w.id) + '" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="https://i.ytimg.com/vi/' + esc(w.id) + '/mqdefault.jpg" alt="" loading="lazy"></a>' +
+        '<span class="wmain"><b>' + esc(w.title) + '</b><span>' + esc(sub) + '</span></span>' + stack(w.winners) +
+        '<a class="wwatch" href="' + yt(w.id) + '" target="_blank" rel="noopener">Watch now!' + ytBadge() + '</a></div>';
+    }).join('');
+    return '<div class="panel">' + head + '<div class="cards">' + cards + '</div></div>';
+  }
+  // "Reveal all" (with confirm) and, once anything is revealed, "Hide all" beside it.
+  function revealCtl(act, any, all, askOn, title, text, yes, key) {
+    var k = key ? ' data-key="' + esc(key) + '"' : '';
+    return '<span class="reveal-wrap">' + (any ? '<button type="button" class="pill-btn" data-act="' + act + '"' + k + ' data-mode="hide">Hide all</button>' : '') +
+      (all ? '' : '<button type="button" class="pill-btn" data-act="' + act + '"' + k + ' data-mode="show">Reveal all</button>') + (askOn ? ask(title, text, yes) : '') + '</span>';
+  }
+  function ask(title, text, yes) {
+    return '<div class="ask" role="dialog" aria-label="' + esc(title) + '"><div class="ask-title">' + esc(title) + '</div><div class="ask-text">' + text + '</div><div class="ask-btns"><button type="button" class="pill-btn ask-no" data-act="ask-no">Cancel</button><button type="button" class="pill-btn ask-yes" data-act="' + yes + '">Yes, reveal</button></div></div>';
+  }
+
+  // ---------- guests ----------
+  function renderGuests() {
+    var gs = W.guests, shownGs = state.gAll ? gs : gs.slice(0, 1);
+    var winners = gs.filter(function (g) { return g.videoWins > 0; });
+    var rows = shownGs.map(function (g) {
+      var tall = g.videoWins > 0, has = g.cards.length > 0, open = state.gOpen === g.key && has;
+      var tags = g.tags || [];
+      var badge = (tags.indexOf('regular') >= 0 ? '<span class="tag-regular">Regular</span>' : '') +
+        (tags.indexOf('sidemen') >= 0 ? '<img class="sidemen" src="../assets/wiki/sidemen-badge.png" alt="Sidemen" width="64" height="22">' : '');
+      var sub = plural(g.roundWins, 'round win', 'round wins') + ' · ' + pct(g.winRate) + ' · avg ' + one(g.avgPlace);
+      var row = '<div class="g-row' + (tall ? ' tall' : '') + (has ? '' : ' flat') + (open ? ' open' : '') + '"' + (has ? ' role="button" tabindex="0" data-act="guest" data-key="' + esc(g.key) + '" aria-expanded="' + open + '"' : '') + '>' +
+        '<span class="gr">' + g.rank + '</span>' +
+        '<span class="gwho"><img class="gav" src="' + esc(av(g.key)) + '" alt=""><span class="gtext"><span class="gname">' + esc(g.display) + badge + '</span><span class="gsub">' + esc(sub) + '</span></span></span>' +
+        '<span class="gv">' + g.videoWins + '</span><span class="gc">' + g.roundWins + '</span><span class="gc">' + pct(g.winRate) + '</span><span class="gc">' + one(g.avgPlace) + '</span>' +
+        (tall ? '<span class="gv-p"><b>' + g.videoWins + '</b><span class="gv-lab">' + (g.videoWins === 1 ? 'video win*' : 'video wins*') + '</span></span>' : '') +
+        (has ? CHEV : '<span class="wchev-pad"></span>') + '</div>';
+      return row + (open ? guestPanel(g) : '');
+    }).join('');
+    var rest = gs.length - 1;
+    var names = winners.map(function (g) { return g.display; });
+    var foot = '';
+    if (winners.length === 1) foot = ['*' + names[0] + ' is the only guest with a full video win', '*Only guest with a full video win'];
+    else if (winners.length > 1) foot = ['*' + names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] + ' have full video wins', '*Guests with a full video win'];
+    var moreD = rest > 0 ? '<button type="button" class="g-more g-more-d" data-act="gmore">' + (state.gAll ? 'Show less' : 'Show ' + rest + ' more guests') + '</button>' : '';
+    var moreP = rest > 0 ? '<button type="button" class="g-more-p" data-act="gmore">' + (state.gAll ? 'Show less ▴' : rest + ' more guests ▾') + '</button>' : '';
+    return '<section aria-label="Guest scoreboard"><div class="gb-head"><h2>Guest scoreboard</h2><span class="note">Ranked apart from CORE</span>' + guestAllBtn() + '</div>' +
+      '<div class="gb"><div class="g-head"><span>Rank</span><span>Guest</span><span>Video wins*</span><span>Round wins</span><span>Win rate</span><span>Avg place</span><span></span></div>' + rows + moreD +
+      '<div class="g-foot"><span>' + (foot ? '<span class="g-foot-d">' + esc(foot[0]) + '</span><span class="g-foot-p">' + esc(foot[1]) + '</span>' : '') + '</span>' + moreP + '</div></div></section>';
+  }
+  function guestKeys() { var k = []; W.guests.forEach(function (g) { g.cards.forEach(function (c, i) { k.push(g.key + ':' + i); }); }); return k; }
+  function guestAllBtn() {
+    var keys = guestKeys(); if (!keys.length) return '';
+    var all = keys.every(function (k) { return state.gRev[k]; });
+    var any = keys.some(function (k) { return state.gRev[k]; });
+    return revealCtl('g-all', any, all, state.ask === 'guests', 'Reveal all wins?', 'This shows every guest\'s wins.', 'g-yes');
+  }
+  function guestPanel(g) {
+    var ri = 0;
+    return '<div class="gpanel">' + g.cards.map(function (c, i) {
+      var key = g.key + ':' + i, label = c.kind === 'video' ? 'Video win 1' : 'Round win ' + (++ri);
+      if (c.kind === 'video') ri = ri; // video card does not use the round counter
+      if (!state.gRev[key]) return '<div class="gcard"><span class="gtxt"><b>' + label + '</b><span>Hidden</span></span><button type="button" class="pill-btn" data-act="greveal" data-key="' + esc(key) + '">Reveal</button></div>';
+      var head = c.kind === 'video' ? 'Video win' : c.label;
+      var href = c.kind === 'video' ? yt(c.id) : yt(c.id, c.t);
+      return '<div class="gcard on"><span class="gtxt"><b>' + esc(head) + '</b><span>' + esc(c.title) + ' · ' + esc(fmtDate(c.date)) + '</span></span><a class="wwatch" href="' + esc(href) + '" target="_blank" rel="noopener">Watch now!' + ytBadge() + '</a></div>';
+    }).join('') + '</div>';
+  }
+
+  // ---------- latest competitions ----------
+  function renderLatest() {
+    var cs = W.competitions, pages = Math.ceil(cs.length / PER_PAGE);
+    if (state.page >= pages) state.page = pages - 1;
+    var from = state.page * PER_PAGE, list = cs.slice(from, from + PER_PAGE);
+    var anyWin = list.length > 0;
+    var allShown = list.every(function (c) { return state.late[c.n]; });
+    var head = '<div class="lt-head"><h2>Latest competitions</h2>' + (anyWin ? revealCtl('late-all', list.some(function (c) { return state.late[c.n]; }), allShown, state.ask === 'late', 'Reveal all winners?', 'This shows every winner on this page.', 'late-yes') : '') + '</div>';
+    var cards = list.map(function (c) {
+      var link = yt(c.id), win;
+      if (!state.late[c.n]) {
+        win = '<div class="lwin-box"><button type="button" class="rbtn dashed tap" data-act="lreveal" data-n="' + c.n + '">Reveal winner</button>' + slider('Slide to reveal winner', c.n, 'reveal') + '</div>';
+      } else if (c.noWinner) {
+        win = '<span class="nowin">No video winner</span><div class="lwin-box"><button type="button" class="rbtn solid" data-act="rounds" data-n="' + c.n + '">See round winners</button>' +
+          (state.rounds === c.n ? roundsPop(c) : '') + '</div>';
+      } else {
+        win = '<div class="winpill">' + stack(c.winners) + '<span class="names">' + esc(winnerText(c.winners)) + '</span></div>';
+      }
+      return '<article class="lcard"><div class="lbody"><a class="lthumb" href="' + link + '" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="https://i.ytimg.com/vi/' + esc(c.id) + '/mqdefault.jpg" alt="" loading="lazy"></a>' +
+        '<div class="ltxt"><h3 class="ltitle">' + esc(c.title) + '</h3><div class="lmeta"><span class="d">' + esc(fmtDate(c.date)) + '</span><a class="wwatch" href="' + link + '" target="_blank" rel="noopener">Watch now!' + ytBadge() + '</a></div></div></div>' +
+        '<div class="lwin">' + win + '</div></article>';
+    }).join('');
+    var dots = '';
+    for (var i = 0; i < pages; i++) dots += '<button type="button" class="pager-dot' + (i === state.page ? ' on' : '') + '" data-act="page" data-p="' + i + '" aria-label="Page ' + (i + 1) + '"' + (i === state.page ? ' aria-current="true"' : '') + '></button>';
+    var last = Math.min(cs.length, from + PER_PAGE);
+    var pager = '<nav class="pager" aria-label="More competitions"><span class="pager-count"><b>' + (from + 1) + '–' + last + '</b> out of ' + cs.length + ' competitions</span>' +
+      '<span class="pager-dots">' + dots + '</span>' +
+      '<span class="pager-btns"><button type="button" class="pager-btn prev" data-act="newer" aria-label="Newer competitions"' + (state.page === 0 ? ' disabled' : '') + '><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>' +
+      '<button type="button" class="pager-btn" data-act="older" aria-label="Older competitions"' + (state.page >= pages - 1 ? ' disabled' : '') + '><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></span></nav>';
+    return '<section aria-label="Latest competitions">' + head + '<div class="lt-grid">' + cards + '</div>' + pager + '</section>';
+  }
+  function slider(label, n, kind) {
+    return '<div class="slider" data-kind="' + kind + '" data-n="' + n + '"><span class="lab">' + label + '</span><button type="button" class="knob" aria-label="' + esc(label) + '" tabindex="-1"><svg viewBox="0 0 16 16"><path d="M5 3l5 5-5 5"/></svg></button></div>';
+  }
+  function roundsPop(c) {
+    var rows = c.rounds.map(function (r) {
+      return '<div class="rp-row"><span class="rp-n">' + r.round + '</span><span class="rp-t">' + esc(r.title) + (r.side ? '<small>' + esc(r.side) + '</small>' : '') + '</span><span class="rp-who">' +
+        (r.winners.length > 1 ? stack(r.winners) : '<span class="rp-name">' + esc(r.winners.map(dn).join('')) + '</span>' + stack(r.winners)) + '</span></div>';
+    }).join('');
+    return '<div class="rounds-pop" role="dialog" aria-label="Round winners"><div class="rp-head"><b>Round winners</b><button type="button" class="rp-x" data-act="rounds-x" aria-label="Close">×</button></div>' + rows + '</div>';
+  }
+
+  // ---------- bottom banner ----------
+  function renderBanner() {
+    var y = W.youtube, subs = site && site.core && site.core.channel && site.core.channel.subs;
+    return '<section class="yt-banner" aria-label="CORE on YouTube"><div class="yt-top"><span class="yt-pfp"><img src="../assets/wiki/youtube-pfp.png" alt=""><i>' + PLAY + '</i></span>' +
+      '<div class="yt-text"><b>See what CORE is up to now</b><span>New videos on CORE\'s YouTube</span></div></div>' +
+      '<div class="yt-sub">' + (subs ? '<span class="yt-count">' + esc(subs) + '</span>' : '') +
+      '<a class="btn-sub" href="' + esc(y.subscribeUrl) + '" target="_blank" rel="noopener"><span class="yt-w">' + PLAY + '</span>Subscribe now</a></div>' +
+      '<a class="btn-latest" href="' + esc(y.channelUrl + '/videos') + '" target="_blank" rel="noopener">Watch the latest →</a></section>';
+  }
+
+  // ---------- render ----------
+  function render() {
+    if (!W) return;
+    var keep = window.scrollY;
+    root.innerHTML = renderMembers() + renderGuests() + renderLatest() + renderBanner();
+    window.scrollTo(0, keep);
+    bindSliders();
+  }
+  function renderTitle() {
+    var t = W.totals;
+    $('sub-d').textContent = 'The competition leaderboard · ' + t.competitions + ' competitions from ' + t.videos + ' videos · updated weekly';
+    $('sub-p').textContent = t.competitions + ' competitions · ' + t.videos + ' videos';
+    var n = 0;
+    if (site && site.core && site.core.channel && Array.isArray(site.core.channel.allVideos) && W.lastLogged) {
+      var logged = {}; W.loggedIds.forEach(function (id) { logged[id] = 1; });
+      n = site.core.channel.allVideos.filter(function (v) { return !logged[v.id] && String(v.published || '').slice(0, 10) >= W.lastLogged.date; }).length;
+    }
+    ['behind-d', 'behind-p'].forEach(function (id) {
+      var el = $(id); el.hidden = n <= 0;
+      el.textContent = n > 0 ? 'Scoreboard is ' + plural(n, 'video', 'videos') + ' behind' : '';
+    });
+  }
+
+  // ---------- events ----------
+  function act(el) {
+    var a = el.dataset.act, key = el.dataset.key, n = +el.dataset.n;
+    if (a === 'member') { state.open = state.open === key ? null : key; state.ask = null; if (!MANY || true) { /* reveals persist per card */ } }
+    else if (a === 'notes') state.notes = !state.notes;
+    else if (a === 'mreveal') setOne(state.shown, key + ':' + n);
+    else if (a === 'members-all') {
+      var m = W.members.filter(function (x) { return x.key === key; })[0];
+      if (el.dataset.mode === 'hide') m.wins.forEach(function (w) { delete state.shown[key + ':' + w.n]; });
+      else state.ask = 'members:' + key;
+    }
+    else if (a === 'members-yes') { var mm = W.members.filter(function (x) { return 'members:' + x.key === state.ask; })[0]; mm.wins.forEach(function (w) { state.shown[mm.key + ':' + w.n] = true; }); state.ask = null; }
+    else if (a === 'g-all') {
+      if (el.dataset.mode === 'hide') guestKeys().forEach(function (k) { delete state.gRev[k]; }); else state.ask = 'guests';
+    }
+    else if (a === 'g-yes') { guestKeys().forEach(function (k) { state.gRev[k] = true; }); state.ask = null; }
+    else if (a === 'ask-no') state.ask = null;
+    else if (a === 'guest') state.gOpen = state.gOpen === key ? null : key;
+    else if (a === 'greveal') state.gRev[key] = true;
+    else if (a === 'gmore') { state.gAll = !state.gAll; if (!state.gAll && state.gOpen && W.guests[0].key !== state.gOpen) state.gOpen = null; }
+    else if (a === 'lreveal') { setOne(state.late, n); state.rounds = null; }
+    else if (a === 'late-all') {
+      var wins = pageList();
+      if (el.dataset.mode === 'hide') { wins.forEach(function (c) { delete state.late[c.n]; }); state.rounds = null; } else state.ask = 'late';
+    }
+    else if (a === 'late-yes') { pageList().forEach(function (c) { state.late[c.n] = true; }); state.ask = null; }
+    else if (a === 'rounds') state.rounds = n;
+    else if (a === 'rounds-x') state.rounds = null;
+    else if (a === 'page') { state.page = +el.dataset.p; state.rounds = null; state.ask = null; }
+    else if (a === 'newer') { state.page = Math.max(0, state.page - 1); state.rounds = null; state.ask = null; }
+    else if (a === 'older') { state.page += 1; state.rounds = null; state.ask = null; }
+    else return;
+    render();
+  }
+  function pageList() { var f = state.page * PER_PAGE; return W.competitions.slice(f, f + PER_PAGE); }
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-act]');
+    if (el && root.contains(el)) {
+      if (el.disabled) return;
+      if (el.dataset.act === 'member' && e.target.closest('a')) return;
+      return act(el);
+    }
+    // click outside a popup closes it
+    if (root.contains(e.target) && !e.target.closest('.ask, .rounds-pop')) {
+      if (state.ask || state.rounds != null) { state.ask = null; state.rounds = null; render(); }
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && (state.ask || state.rounds != null)) { state.ask = null; state.rounds = null; render(); return; }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[role="button"][data-act]')) { e.preventDefault(); act(e.target); }
+  });
+
+  // ---------- phone slider ----------
+  function bindSliders() {
+    Array.prototype.forEach.call(root.querySelectorAll('.slider'), function (s) {
+      var knob = s.querySelector('.knob'), startX = 0, dx = 0, max = 0, down = false;
+      knob.addEventListener('pointerdown', function (e) {
+        down = true; startX = e.clientX; dx = 0; max = s.clientWidth - knob.offsetWidth - 4;
+        try { knob.setPointerCapture(e.pointerId); } catch (x) {}
+        knob.style.transition = 'none';
+      });
+      knob.addEventListener('pointermove', function (e) {
+        if (!down) return;
+        dx = Math.max(0, Math.min(max, e.clientX - startX));
+        knob.style.transform = 'translateX(' + dx + 'px)';
+      });
+      function end() {
+        if (!down) return; down = false;
+        var done = dx >= max * 0.8 && max > 0;
+        if (done) {
+          var n = +s.dataset.n;
+          setOne(state.late, n); state.rounds = null;
+          render();
+        } else { knob.style.transition = 'transform .2s ease'; knob.style.transform = ''; }
+      }
+      knob.addEventListener('pointerup', end);
+      knob.addEventListener('pointercancel', end);
+    });
+  }
+
+  // ---------- header: theme, live count ----------
+  function themeLabel() {
+    var dark = document.documentElement.dataset.theme === 'dark', t = $('theme-toggle');
+    t.setAttribute('aria-checked', String(dark)); t.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  }
+  $('theme-toggle').addEventListener('click', function () {
+    var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('core-theme', next); } catch (e) {}
+    themeLabel();
+  });
+  themeLabel();
+
+  function getJson(url) {
+    return fetch(url + (url.indexOf('?') < 0 ? '?t=' + Date.now() : ''), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+  }
+  function validData(j) { return j && Array.isArray(j.members) && j.core && Date.parse(j.generatedAt) ? j : null; }
+  function newer(a, b) { if (!a) return b; if (!b) return a; return Date.parse(b.generatedAt) > Date.parse(a.generatedAt) ? b : a; }
+  function liveCount(d, lj) {
+    var n = 0;
+    d.members.forEach(function (m) {
+      var s = lj && lj.members && lj.members[m.id], pl = (s && s.platforms) || (m.live && m.live.platforms) || [];
+      if (pl.some(function (p) { return p.status === 'live'; })) n++;
+    });
+    return n;
+  }
+  function loadHeader() {
+    var liveUrl = DEFAULT_LIVE;
+    getJson('../data.json').catch(function () { return null; }).then(function (local) {
+      local = validData(local);
+      var u = local && local.site && local.site.liveUrl;
+      if (typeof u === 'string' && /^https:\/\//.test(u)) liveUrl = u;
+      var serverData = liveUrl.replace(/live\.json$/, 'data.json');
+      return Promise.all([getJson(serverData).catch(function () { return null; }), getJson(liveUrl).catch(function () { return null; })]).then(function (r) {
+        site = newer(local, validData(r[0]));
+        if (site) {
+          var lj = r[1] && Date.parse(r[1].generatedAt) && Date.now() - Date.parse(r[1].generatedAt) < 5 * 60 * 1000 ? r[1] : null;
+          var n = liveCount(site, lj);
+          $('live-count').hidden = n === 0; $('live-count-text').textContent = n ? n + ' LIVE NOW' : '';
+        }
+        if (W) { renderTitle(); render(); }
+      });
+    });
+  }
+
+  // ---------- start ----------
+  getJson('../wiki-data.json').then(function (j) {
+    W = j; state.open = W.members[0].key;
+    renderTitle(); render();
+  }).catch(function () {
+    root.innerHTML = '<p class="notice">Could not load the scoreboard. Please try again in a minute.</p>';
+  });
+  loadHeader();
+  setInterval(loadHeader, 60 * 1000);
+})();

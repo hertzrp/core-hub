@@ -136,6 +136,9 @@
     $('live-count-text').textContent = liveN ? liveN + ' LIVE NOW' : 'NOBODY LIVE';
   }
 
+  // Set to false when the "New!" tag on the Scoreboard button should go away.
+  var WIKI_NEW_TAG = true;
+
   // ---------- render: filter bar ----------
   function renderFilters() {
     var d = state.data;
@@ -191,6 +194,8 @@
 
     var head = '<div class="core-head">' + av +
       '<div class="core-head-text"><h1 class="section-title">Latest from CORE</h1><p class="section-note">Group videos from the CORE channel</p></div>' +
+      '<span class="wiki-wrap"><a class="wiki-btn" href="wiki/"><span class="wiki-vs" aria-hidden="true">VS</span><span class="wiki-label">CORE Scoreboard</span><span class="wiki-arrow" aria-hidden="true">\u2192</span></a>' +
+      (WIKI_NEW_TAG ? '<span class="wiki-new" aria-hidden="true"><span class="wiki-new-d">New!</span><span class="wiki-new-p">NEW</span><svg class="wiki-new-arrow" width="34" height="22" viewBox="0 0 34 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3C10 17 20 19 30 14"/><path d="M23 11l8 2.800-4.600 6"/></svg></span>' : '') + '</span>' +
       '<a class="visit-btn" href="' + safeUrl(c.channel.url) + '" target="_blank" rel="noopener" aria-label="Visit the CORE channel on YouTube">' + appIcon('YouTube', 'app-icon-sm') + 'Visit channel</a></div>';
 
     var dots = '';

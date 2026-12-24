@@ -341,3 +341,25 @@ body { font-size: 14px; }
 .credit { white-space: nowrap; }
 .credit-logo { display: inline-block; height: 1.5em; width: auto; vertical-align: -0.4em; margin-left: 3px; }
 .dur { position: absolute; right: 8px; bottom: 8px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; padding: 4px 6px; border-radius: 6px; background: rgba(0, 0, 0, .82); color: #FFFFFF; }
+
+/* CORE Scoreboard button (links to /wiki) */
+.wiki-wrap { position: relative; flex: none; margin-left: auto; margin-right: 6px; }
+.wiki-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: 700 14px 'Space Grotesk', Inter, sans-serif; white-space: nowrap; }
+.wiki-btn:hover { border-color: var(--text); }
+.wiki-vs { display: flex; align-items: center; justify-content: center; width: 44px; height: 24px; border-radius: 6px; background: #F5B301; color: #18181B; font: 700 13px 'Space Grotesk', sans-serif; }
+.wiki-arrow { color: var(--muted); font-size: 14px; }
+.wiki-new { position: absolute; right: 100%; top: -4px; margin-right: 8px; display: flex; align-items: center; gap: 4px; color: #D92D23; pointer-events: none; }
+[data-theme="dark"] .wiki-new { color: #FF6A60; }
+.wiki-new-d { font: 700 16px 'Space Grotesk', sans-serif; transform: rotate(-8deg); }
+.wiki-new-p { display: none; }
+@media (max-width: 720px) {
+  .core-head { flex-wrap: wrap; }
+  .wiki-wrap { order: 3; flex: 0 0 100%; margin: 4px 0 0; }
+  .wiki-btn { display: flex; width: 100%; height: 44px; justify-content: center; }
+  .wiki-arrow { margin-left: auto; }
+  .wiki-label { margin: 0 auto 0 4px; }
+  .wiki-new { right: 6px; top: -9px; margin: 0; }
+  .wiki-new-d, .wiki-new-arrow { display: none; }
+  .wiki-new-p { display: block; background: #D92D23; color: #FFFFFF; border: 1.5px solid #FFFFFF; border-radius: 6px; padding: 1px 6px; font: 700 11px Inter, sans-serif; transform: rotate(8deg); }
+  [data-theme="dark"] .wiki-new-p { border-color: #0E0E11; }
+}
