@@ -383,3 +383,8 @@ html, body, button, a, .pager-btn { touch-action: manipulation; }
 @media (max-width: 720px) { .lcard > .minus { top: 6px; right: 6px; } .lcard .ltitle { padding-right: 20px; } }
 
 @media (min-width: 721px) { .wcard:not(.hid) { padding-right: 38px; } }
+
+/* whole hidden guest card is the hold target */
+button.gcard.hid { box-sizing: border-box; width: 100%; background: transparent; color: var(--text); font-family: inherit; text-align: left; cursor: pointer; }
+button.gcard.hid:hover { border-color: var(--text); }
+button.gcard.hid .wact { flex: none; font-size: 12px; font-weight: 700; }

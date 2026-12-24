@@ -134,7 +134,7 @@
     return '<div class="gpanel">' + g.cards.map(function (c, i) {
       var key = g.key + ':' + i, label = c.kind === 'video' ? 'Video win 1' : 'Round win ' + (++ri);
       if (c.kind === 'video') ri = ri; // video card does not use the round counter
-      if (!state.gRev[key]) return '<div class="gcard"><span class="gtxt"><b>' + label + '</b><span>Hidden</span></span><button type="button" class="pill-btn hpill" data-act="greveal" data-hold="1" data-key="' + esc(key) + '"><span class="hfill"></span><span class="la-d">Reveal</span><span class="la-p">Hold to reveal</span></button></div>';
+      if (!state.gRev[key]) return '<button type="button" class="gcard hid" data-act="greveal" data-hold="1" data-key="' + esc(key) + '"><span class="hfill"></span><span class="gtxt"><b>' + label + '</b><span>Hidden</span></span><span class="wact"><span class="la-d">Reveal</span><span class="la-p">Hold to reveal</span></span></button>';
       var head = c.kind === 'video' ? 'Video win' : c.label;
       var href = c.kind === 'video' ? yt(c.id) : yt(c.id, c.t);
       return '<div class="gcard on">' + minus('ghide', key) + '<span class="gtxt"><b>' + esc(head) + '</b><span>' + esc(c.title) + ' · ' + esc(fmtDate(c.date)) + '</span></span><a class="wwatch" href="' + esc(href) + '" target="_blank" rel="noopener">Watch now!' + ytBadge() + '</a></div>';
