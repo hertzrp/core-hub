@@ -74,7 +74,7 @@
       (m.wins.length ? revealCtl('members-all', any, all, state.ask === 'members:' + m.key, 'Reveal all winners?', 'This shows all of ' + esc(m.display) + '\'s ' + m.videoWins + ' video wins.', 'members-yes', m.key) : '') + '</div>';
     var cards = m.wins.map(function (w, i) {
       if (!state.shown[m.key + ':' + w.n]) {
-        return '<button type="button" class="wcard hid" data-act="mreveal" data-key="' + esc(m.key) + '" data-n="' + w.n + '"><span class="wthumb">?</span><span class="wmain"><b>Win ' + (i + 1) + '</b><span>Video hidden</span></span><span class="wact">Reveal</span></button>';
+        return '<button type="button" class="wcard hid" data-act="mreveal" data-hold="1" data-key="' + esc(m.key) + '" data-n="' + w.n + '"><span class="hfill"></span><span class="wthumb">?</span><span class="wmain"><b>Win ' + (i + 1) + '</b><span>Video hidden</span></span><span class="wact"><span class="la-d">Reveal</span><span class="la-p">Hold to reveal</span></span></button>';
       }
       var sub = fmtDate(w.date) + ' · ' + (w.with.length ? 'With ' + w.with.map(dn).join(', ') : 'Solo win');
       return '<div class="wcard"><a class="wthumb" href="' + yt(w.id) + '" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="https://i.ytimg.com/vi/' + esc(w.id) + '/mqdefault.jpg" alt="" loading="lazy"></a>' +
@@ -134,7 +134,7 @@
     return '<div class="gpanel">' + g.cards.map(function (c, i) {
       var key = g.key + ':' + i, label = c.kind === 'video' ? 'Video win 1' : 'Round win ' + (++ri);
       if (c.kind === 'video') ri = ri; // video card does not use the round counter
-      if (!state.gRev[key]) return '<div class="gcard"><span class="gtxt"><b>' + label + '</b><span>Hidden</span></span><button type="button" class="pill-btn" data-act="greveal" data-key="' + esc(key) + '">Reveal</button></div>';
+      if (!state.gRev[key]) return '<div class="gcard"><span class="gtxt"><b>' + label + '</b><span>Hidden</span></span><button type="button" class="pill-btn hpill" data-act="greveal" data-hold="1" data-key="' + esc(key) + '"><span class="hfill"></span><span class="la-d">Reveal</span><span class="la-p">Hold to reveal</span></button></div>';
       var head = c.kind === 'video' ? 'Video win' : c.label;
       var href = c.kind === 'video' ? yt(c.id) : yt(c.id, c.t);
       return '<div class="gcard on"><span class="gtxt"><b>' + esc(head) + '</b><span>' + esc(c.title) + ' · ' + esc(fmtDate(c.date)) + '</span></span><a class="wwatch" href="' + esc(href) + '" target="_blank" rel="noopener">Watch now!' + ytBadge() + '</a></div>';
@@ -262,6 +262,7 @@
     if (el && root.contains(el)) {
       if (el.disabled) return;
       if (el.dataset.act === 'member' && e.target.closest('a')) return;
+      if (el.dataset.hold && isPhone() && e.detail !== 0) return;
       return act(el);
     }
     // click outside a popup closes it
@@ -283,6 +284,30 @@
 
   // ---------- phone slider ----------
   var HOLD_MS = 700;
+  function isPhone() { return window.matchMedia('(max-width: 720px)').matches; }
+  (function bindHoldCards() {
+    var cur = null;
+    function stopCur(finish) {
+      if (!cur) return; var c = cur; cur = null; c.holding = false;
+      if (!c.raf) { c.last = performance.now(); c.raf = requestAnimationFrame(c.tick); }
+    }
+    document.addEventListener('pointerdown', function (e) {
+      var el = e.target.closest && e.target.closest('[data-hold]');
+      if (!el || !root.contains(el) || !isPhone() || el.disabled) return;
+      var fill = el.querySelector('.hfill'); if (!fill) return;
+      e.preventDefault();
+      var c = { p: 0, holding: true, raf: null, last: performance.now() };
+      c.tick = function (t) {
+        c.p += (c.holding ? 1 : -1.8) * (t - c.last) / HOLD_MS; c.last = t;
+        if (c.p >= 1) { c.p = 1; fill.style.transform = 'translateX(0)'; try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) {} if (cur === c) cur = null; act(el); return; }
+        if (c.p <= 0) { c.p = 0; fill.style.transform = ''; c.raf = null; return; }
+        fill.style.transform = 'translateX(calc(' + (c.p * 100 - 100) + '% - ' + ((1 - c.p) * 10) + 'px))'; c.raf = requestAnimationFrame(c.tick);
+      };
+      cur = c; c.raf = requestAnimationFrame(c.tick);
+    });
+    ['pointerup', 'pointercancel'].forEach(function (n) { document.addEventListener(n, function () { stopCur(); }); });
+    document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('[data-hold]') && isPhone()) e.preventDefault(); });
+  })();
   function bindSliders() {
     Array.prototype.forEach.call(root.querySelectorAll('.holdbtn'), function (btn) {
       var liq = btn.querySelector('.liq'), lab = btn.querySelector('.lab'), idle = lab.textContent;
