@@ -263,14 +263,6 @@
       if (state.ask || state.rounds != null) { state.ask = null; state.rounds = null; render(); }
     }
   });
-  // Counts opens that did not come from the main site's button (shared links, DMs, search) as an event.
-  window.addEventListener('load', function () {
-    if (!/(^|\.)arecoreboys\.live$|^hertzrp\.github\.io$/.test(location.hostname)) return;
-    var ref = document.referrer || '', fromBtn = false;
-    try { fromBtn = ref && new URL(ref).hostname === location.hostname && !/\/wiki\/?$/.test(new URL(ref).pathname); } catch (e) {}
-    var gc = window.goatcounter;
-    if (!fromBtn && gc && typeof gc.count === 'function') gc.count({ path: 'wiki-opened-directly', title: 'Opened the wiki directly (shared link)', event: true });
-  });
   // Counts clicks on "See who's live" (back to the main site) as a GoatCounter event.
   $('back-btn').addEventListener('click', function () {
     if (!/(^|\.)arecoreboys\.live$|^hertzrp\.github\.io$/.test(location.hostname)) return;
