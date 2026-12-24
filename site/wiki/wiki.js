@@ -154,7 +154,7 @@
       if (!state.late[c.n]) {
         win = '<div class="lwin-box"><button type="button" class="rbtn dashed tap" data-act="lreveal" data-n="' + c.n + '">Reveal winner</button>' + slider('Slide to reveal winner', c.n, 'reveal') + '</div>';
       } else if (c.noWinner) {
-        win = '<span class="nowin">No video winner</span><div class="lwin-box"><button type="button" class="rbtn solid" data-act="rounds" data-n="' + c.n + '">See round winners</button>' +
+        win = '<span class="nowin">No overall video winner</span><div class="lwin-box"><button type="button" class="rbtn solid" data-act="rounds" data-n="' + c.n + '">See round winners</button>' +
           (state.rounds === c.n ? roundsPop(c) : '') + '</div>';
       } else {
         win = '<div class="winpill">' + stack(c.winners) + '<span class="names">' + esc(winnerText(c.winners)) + '</span></div>';
