@@ -148,7 +148,7 @@
     var from = state.page * PER_PAGE, list = cs.slice(from, from + PER_PAGE);
     var anyWin = list.length > 0;
     var allShown = list.every(function (c) { return state.late[c.n]; });
-    var head = '<div class="lt-head"><h2>Latest competitions</h2>' + (anyWin ? revealCtl('late-all', list.some(function (c) { return state.late[c.n]; }), allShown, state.ask === 'late', 'Reveal all winners?', 'This shows every winner on this page.', 'late-yes') : '') + '</div>';
+    var head = '<div class="lt-head"><h2>Latest competitions <span class="h2-count">' + cs.length + ' total</span></h2>' + (anyWin ? revealCtl('late-all', list.some(function (c) { return state.late[c.n]; }), allShown, state.ask === 'late', 'Reveal all winners?', 'This shows every winner on this page.', 'late-yes') : '') + '</div>';
     var cards = list.map(function (c) {
       var link = yt(c.id), win;
       if (!state.late[c.n]) {
