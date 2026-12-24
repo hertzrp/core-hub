@@ -263,6 +263,12 @@
       if (state.ask || state.rounds != null) { state.ask = null; state.rounds = null; render(); }
     }
   });
+  // Counts clicks on "See who's live" (back to the main site) as a GoatCounter event.
+  $('back-btn').addEventListener('click', function () {
+    if (!/(^|\.)arecoreboys\.live$|^hertzrp\.github\.io$/.test(location.hostname)) return;
+    var gc = window.goatcounter;
+    if (gc && typeof gc.count === 'function') gc.count({ path: 'click-wiki-back-to-main', title: 'Clicked See who\'s live on the wiki', event: true });
+  });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && (state.ask || state.rounds != null)) { state.ask = null; state.rounds = null; render(); return; }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[role="button"][data-act]')) { e.preventDefault(); act(e.target); }

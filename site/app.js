@@ -551,6 +551,13 @@
     gc.count({ path: path });
   }
   window.addEventListener('load', track);
+  // Counts every click on the "CORE Scoreboard" button as a GoatCounter event.
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('.wiki-btn')) return;
+    if (!/(^|\.)arecoreboys\.live$|^hertzrp\.github\.io$/.test(location.hostname)) return;
+    var gc = window.goatcounter;
+    if (gc && typeof gc.count === 'function') gc.count({ path: 'click-scoreboard-button', title: 'Clicked the CORE Scoreboard button', event: true });
+  });
 
   function setFilter(id, push) {
     if (id !== state.filter) state.corePage = 0;
