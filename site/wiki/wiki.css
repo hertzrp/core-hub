@@ -388,3 +388,62 @@ html, body, button, a, .pager-btn { touch-action: manipulation; }
 button.gcard.hid { box-sizing: border-box; width: 100%; background: transparent; color: var(--text); font-family: inherit; text-align: left; cursor: pointer; }
 button.gcard.hid:hover { border-color: var(--text); }
 button.gcard.hid .wact { flex: none; font-size: 12px; font-weight: 700; }
+
+/* update-scoreboard button next to the behind pill */
+.upd-btn { display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--text); background: var(--text); color: var(--bg); font: 700 13px Inter, system-ui, sans-serif; white-space: nowrap; cursor: pointer; touch-action: manipulation; transition: transform .12s ease, opacity .15s ease; }
+.upd-btn[hidden] { display: none; }
+.upd-btn:hover { opacity: .88; }
+.upd-btn:active { transform: scale(.97); }
+.upd-d { margin-left: 8px; }
+.w-title-line { flex-wrap: wrap; row-gap: 8px; }
+.upd-p { display: none; }
+@media (max-width: 720px) {
+  .upd-d { display: none !important; }
+  .behind-row { flex-direction: column; gap: 8px; }
+  .upd-p { display: inline-flex; width: 100%; height: 36px; font-size: 13px; margin-left: 0; }
+  .upd-p[hidden] { display: none; }
+}
+
+/* update confirmation popup + leaderboard reshuffle */
+.upd-wrap { position: relative; display: inline-block; }
+.upd-wrap .ask { top: calc(100% + 8px); left: 0; right: auto; width: 250px; }
+.lb-row.rise .av, .lb-row.rise .medal { box-shadow: 0 0 0 3px rgba(245, 179, 1, .55); transition: box-shadow 1.2s ease; }
+.vw.tick { color: var(--amber-text); }
+@media (max-width: 720px) {
+  .upd-wrap-p { display: block; width: 100%; }
+  .upd-wrap-d { display: none; }
+  .upd-wrap .ask { width: min(280px, 100%); }
+}
+
+.ask-link { color: var(--amber-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.ask-text b { color: var(--text); font-weight: 700; }
+
+/* update confirmation on computer: heading, thumbnail + time, title */
+.ask.ask-video { width: 330px; }
+.ask-video .ask-text { margin-top: 10px; color: var(--text); }
+.ask-vrow { display: flex; align-items: center; gap: 12px; }
+.ask-thumb { flex: none; display: block; width: 128px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--line); }
+.ask-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ask-when { font-size: 12px; color: var(--muted); }
+.ask-vtitle { display: block; margin-top: 10px; font-size: 14px; font-weight: 700; line-height: 1.3; color: var(--text); text-decoration: none; }
+.ask-vtitle:hover, .ask-thumb:hover + .ask-when { text-decoration: underline; }
+.ask-vtitle:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+@media (max-width: 720px) {
+  .upd-wrap .ask.ask-video { left: 0; right: 0; margin: 0 auto; width: min(330px, 100%); }
+}
+
+/* update popup: full-width thumbnail with the video length in its corner */
+.ask-vrow { display: block; }
+.ask-thumb { position: relative; width: 100%; }
+.ask-dur { position: absolute; right: 6px; bottom: 6px; padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,.82); color: #fff; font-size: 12px; font-weight: 700; line-height: 1.5; }
+
+/* crown on the first-place avatar */
+.who { position: relative; }
+.crown { position: absolute; left: -7px; top: -13px; width: 24px; height: 24px; z-index: 2; transform: rotate(-18deg); filter: drop-shadow(0 1px 1px rgba(0,0,0,.3)); pointer-events: none; }
+.crown.wait { opacity: 0; }
+.crown.drop { animation: crowndrop .55s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes crowndrop { from { opacity: 0; transform: translateY(-16px) rotate(-18deg) scale(.6); } to { opacity: 1; transform: rotate(-18deg); } }
+@media (max-width: 720px) { .crown { width: 21px; height: 21px; left: -6px; top: -11px; } }
+
+.ask-note { margin-right: auto; align-self: center; font-size: 12px; font-weight: 600; color: var(--muted); }

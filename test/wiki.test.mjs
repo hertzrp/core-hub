@@ -112,3 +112,16 @@ test('the channel check counts videos that are not on the sheet yet', () => {
   const { report } = buildWiki({ sheets, config, channelVideos });
   assert.ok(report.notes.some((n) => /1 channel video\(s\) newer than #36/.test(n)));
 });
+
+test('held-back copy: same data without the newest video, no errors, Standings check skipped', () => {
+  const sheets = readXlsx(new URL('./fixtures/tracker-2026-12-23.xlsx', import.meta.url).pathname);
+  const full = buildWiki({ sheets, config, nowIso: '2026-12-24T00:00:00Z' }).data;
+  const { data: prev, report } = buildWiki({ sheets: readXlsx(new URL('./fixtures/tracker-2026-12-23.xlsx', import.meta.url).pathname), config, nowIso: '2026-12-24T00:00:00Z', excludeN: full.lastLogged.n });
+  assert.deepEqual(report.errors, []);
+  assert.equal(prev.totals.videos, full.totals.videos - 1);
+  assert.equal(prev.totals.competitions, full.totals.competitions - 1);
+  assert.ok(!prev.loggedIds.includes(full.lastLogged.id));
+  assert.ok(!prev.competitions.some((c) => c.n === full.lastLogged.n));
+  const marlon = (d) => d.members.find((m) => m.display === 'Marlon').videoWins;
+  assert.equal(marlon(prev), marlon(full) - 1);   // the newest video was a Marlon win
+});

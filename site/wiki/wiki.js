@@ -9,7 +9,9 @@
   var DEFAULT_LIVE = 'https://api.arecoreboys.live/live.json';
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  var W = null;            // wiki-data.json
+  var W = null;            // the data on screen (wiki-data.json, or the held-back copy)
+  var WFULL = null, WPREV = null; // full data, and the same data without the newest video
+  var DAY = 24 * 3600 * 1000;
   var site = null;         // newest data.json
   var state = {
     open: null,            // open member key
@@ -55,7 +57,7 @@
       var sub = plural(m.roundWins, 'round win', 'round wins') + ' · ' + pct(m.winRate) + ' · avg ' + one(m.avgPlace);
       var row = '<div class="lb-row' + (open ? ' open' : '') + '" role="button" tabindex="0" data-act="member" data-key="' + esc(m.key) + '" aria-expanded="' + open + '">' +
         rank +
-        '<span class="who"><img class="av' + ring + '" width="48" height="48" decoding="async" src="' + esc(av(m.key)) + '" alt=""><span class="who-text"><span class="nm">' + esc(m.display) + '</span><span class="sub">' + esc(sub) + '</span></span></span>' +
+        '<span class="who">' + (m.rank === 1 ? '<svg class="crown" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="#F5B301" stroke="#B8860B" stroke-width="1.2" stroke-linejoin="round"/><circle cx="3" cy="8" r="1.6" fill="#F5B301" stroke="#B8860B"/><circle cx="12" cy="5" r="1.6" fill="#F5B301" stroke="#B8860B"/><circle cx="21" cy="8" r="1.6" fill="#F5B301" stroke="#B8860B"/></svg>' : '') + '<img class="av' + ring + '" width="48" height="48" decoding="async" src="' + esc(av(m.key)) + '" alt=""><span class="who-text"><span class="nm">' + esc(m.display) + '</span><span class="sub">' + esc(sub) + '</span></span></span>' +
         '<span class="barwrap"><span class="bar">' + fill + '</span><span class="vw">' + m.videoWins + '</span></span>' +
         '<span class="c">' + m.roundWins + '</span><span class="c">' + pct(m.winRate) + '</span><span class="c">' + one(m.avgPlace) + '</span>' +
         CHEV + '</div>';
@@ -89,8 +91,8 @@
     return '<span class="reveal-wrap">' + (any ? '<button type="button" class="pill-btn" data-act="' + act + '"' + k + ' data-mode="hide">Hide all</button>' : '') +
       (all ? '' : '<button type="button" class="pill-btn" data-act="' + act + '"' + k + ' data-mode="show" data-ask-title="' + esc(title) + '" data-ask-text="' + esc(text) + '" data-ask-yes="' + yes + '">Reveal all</button>') + (askOn ? ask(title, text, yes) : '') + '</span>';
   }
-  function ask(title, text, yes) {
-    return '<div class="ask" role="dialog" aria-label="' + esc(title) + '"><div class="ask-title">' + esc(title) + '</div><div class="ask-text">' + text + '</div><div class="ask-btns"><button type="button" class="pill-btn ask-no" data-act="ask-no">Cancel</button><button type="button" class="pill-btn ask-yes" data-act="' + yes + '">Yes, reveal</button></div></div>';
+  function ask(title, text, yes, label) {
+    return '<div class="ask" role="dialog" aria-label="' + esc(title) + '"><div class="ask-title">' + esc(title) + '</div><div class="ask-text">' + text + '</div><div class="ask-btns"><button type="button" class="pill-btn ask-no" data-act="ask-no">Cancel</button><button type="button" class="pill-btn ask-yes" data-act="' + yes + '">' + esc(label || 'Yes, reveal') + '</button></div></div>';
   }
 
   // ---------- guests ----------
@@ -142,8 +144,10 @@
   }
 
   // ---------- latest competitions ----------
+  // The newest video always shows in Latest competitions (its winner stays behind hold to reveal); only the leaderboard is held back.
+  function latestComps() { return WFULL ? WFULL.competitions : W.competitions; }
   function renderLatest() {
-    var cs = W.competitions, pages = Math.ceil(cs.length / PER_PAGE);
+    var cs = latestComps(), pages = Math.ceil(cs.length / PER_PAGE);
     if (state.page >= pages) state.page = pages - 1;
     var from = state.page * PER_PAGE, list = cs.slice(from, from + PER_PAGE);
     var anyWin = cs.length > 0;
@@ -196,6 +200,90 @@
       '<a class="btn-latest" href="' + esc(y.channelUrl + '/videos') + '" target="_blank" rel="noopener">Watch the latest →</a></section>';
   }
 
+  // ---------- newest video is held back for 24 hours ----------
+  function updFlag(id) { try { return localStorage.getItem('core-wiki-upd-' + id) === '1'; } catch (e) { return false; } }
+  function setUpdFlag(id) { try { localStorage.setItem('core-wiki-upd-' + id, '1'); } catch (e) {} }
+  function publishedMs(id, date) {
+    var vs = site && site.core && site.core.channel && site.core.channel.allVideos, v = vs && vs.filter(function (x) { return x.id === id; })[0];
+    var t = v && Date.parse(v.published);
+    if (t) return t;
+    return Date.parse(date + 'T00:00:00Z') + DAY;   // upload time unknown: hold up to 48 hours from midnight UTC of its date
+  }
+  function lenText(id) {
+    var vs = site && site.core && site.core.channel && site.core.channel.allVideos, v = vs && vs.filter(function (x) { return x.id === id; })[0];
+    var sec = v && Number(v.duration);
+    if (!isFinite(sec) || sec < 1) return '';
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
+    return (h ? h + ':' + (m < 10 ? '0' : '') + m : m) + ':' + (s < 10 ? '0' : '') + s;
+  }
+  function isHeld() {
+    if (!WFULL || !WPREV || !WPREV.heldBack || !WFULL.lastLogged) return false;
+    var id = WFULL.lastLogged.id;
+    if (WPREV.heldBack.id !== id || state.updated === id || updFlag(id)) return false;
+    return Date.now() - publishedMs(id, WFULL.lastLogged.date) < DAY;
+  }
+  function pickData() {
+    var next = isHeld() ? WPREV : WFULL;
+    if (next === W) return false;
+    W = next; return true;
+  }
+  function boardSnapshot() {
+    var s = {};
+    Array.prototype.forEach.call(root.querySelectorAll('.lb-row'), function (r) {
+      var f = r.querySelector('.fill'), v = r.querySelector('.vw');
+      s[r.dataset.key] = { top: r.getBoundingClientRect().top, vw: v ? +v.textContent : 0, w: f ? f.style.width : '0%' };
+    });
+    return s;
+  }
+  // Rows slide to their new places, the bars grow and the win counts tick up.
+  function animateBoard(before) {
+    var rows = Array.prototype.slice.call(root.querySelectorAll('.lb-row'));
+    var calm = document.documentElement.hasAttribute('data-reduce-motion') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (calm) return;
+    var moved = [];
+    rows.forEach(function (r) {
+      var o = before[r.dataset.key]; if (!o) return;
+      var dy = o.top - r.getBoundingClientRect().top;
+      if (Math.abs(dy) > 1) {
+        r.style.position = 'relative'; r.style.zIndex = dy > 0 ? 3 : 2;
+        r.style.transition = 'none'; r.style.transform = 'translateY(' + dy + 'px)';
+        moved.push([r, dy]);
+      }
+      var f = r.querySelector('.fill'), v = r.querySelector('.vw');
+      if (f && o.w !== f.style.width) { var nw = f.style.width; f.style.transition = 'none'; f.style.width = o.w; moved.push([f, 0, nw]); }
+      if (v && o.vw !== +v.textContent) {
+        var to = +v.textContent, t0 = performance.now(), from = o.vw;
+        v.textContent = from; v.classList.add('tick');
+        (function step(t) { var k = Math.min(1, (t - t0 - 250) / 700); if (k < 0) k = 0; v.textContent = Math.round(from + (to - from) * k); if (k < 1) requestAnimationFrame(step); else v.classList.remove('tick'); })(t0);
+      }
+    });
+    void root.offsetWidth;
+    moved.forEach(function (m) {
+      var el = m[0];
+      if (m[2]) { el.style.transition = 'width .9s cubic-bezier(.22, 1, .36, 1) .15s'; el.style.width = m[2]; return; }
+      el.style.transition = 'transform .9s cubic-bezier(.22, 1, .36, 1)'; el.style.transform = '';
+      if (m[1] > 0) el.classList.add('rise');
+      setTimeout(function () { el.style.position = ''; el.style.zIndex = ''; el.style.transition = ''; el.classList.remove('rise'); }, 1100);
+    });
+  }
+  function updateNow() {
+    if (!WFULL || W === WFULL) return;
+    var id = WFULL.lastLogged.id, before = boardSnapshot();
+    var oldKing = (root.querySelector('.crown') || {}).closest ? (root.querySelector('.crown').closest('.lb-row') || {}).dataset : null; oldKing = oldKing && oldKing.key;
+    state.updated = id; setUpdFlag(id);
+    W = WFULL; state.page = 0; state.rounds = null; state.open = null;
+    try { if (window.goatcounter && window.goatcounter.count && /^(arecoreboys\.live|hertzrp\.github\.io)$/.test(location.hostname)) window.goatcounter.count({ path: 'click-wiki-update-scoreboard', title: 'Update scoreboard from last video', event: true }); } catch (e) {}
+    renderTitle(); render(); animateBoard(before);
+    var cr = root.querySelector('.crown'), nk = cr && cr.closest('.lb-row').dataset.key;
+    var calm = document.documentElement.hasAttribute('data-reduce-motion') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (cr && nk !== oldKing && !calm) { cr.classList.add('wait'); setTimeout(function () { cr.classList.remove('wait'); cr.classList.add('drop'); }, 950); }
+  }
+  function toggleUpdAsk(btn) {
+    if (state.ask === 'upd') { closeAsk(); return; }
+    state.ask = 'upd'; openAsk(btn);
+  }
+  ['upd-d', 'upd-p'].forEach(function (id) { $(id).addEventListener('click', function () { toggleUpdAsk($(id)); }); });
+
   // ---------- render ----------
   function render() {
     if (!W) return;
@@ -213,6 +301,22 @@
       var logged = {}; W.loggedIds.forEach(function (id) { logged[id] = 1; });
       n = site.core.channel.allVideos.filter(function (v) { return !logged[v.id] && String(v.published || '').slice(0, 10) >= W.lastLogged.date; }).length;
     }
+    var held = W === WPREV && !!WPREV;
+    if (held && n < 1) n = 1;
+    ['upd-d', 'upd-p'].forEach(function (id) {
+      var b = $(id); b.hidden = !held;
+      if (held && WFULL && WFULL.lastLogged) {
+        var ll = WFULL.lastLogged, lv = WFULL.competitions.filter(function (c) { return c.id === ll.id; })[0];
+        b.dataset.askTitle = 'Have you watched the latest video?';
+        b.dataset.askNote = 'Avoid spoilers';
+        {
+          var href = esc(yt(ll.id)), len = lenText(ll.id);
+          b.dataset.askClass = 'ask-video';
+          b.dataset.askText = '<span class="ask-vrow"><a class="ask-thumb" href="' + href + '" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="https://i.ytimg.com/vi/' + esc(ll.id) + '/mqdefault.jpg" alt="">' + (len ? '<span class="ask-dur">' + esc(len) + '</span>' : '') + '</a></span>' +
+            '<a class="ask-vtitle" href="' + href + '" target="_blank" rel="noopener">' + esc(lv ? lv.title : 'Watch the latest video') + '</a>';
+        }
+      }
+    });
     ['behind-d', 'behind-p'].forEach(function (id) {
       var el = $(id); el.hidden = n <= 0;
       el.textContent = n > 0 ? 'Scoreboard is ' + plural(n, 'video', 'videos') + ' behind' : '';
@@ -222,7 +326,8 @@
   // ---------- events ----------
   function act(el) {
     var a = el.dataset.act, key = el.dataset.key, n = +el.dataset.n;
-    if (/-yes$/.test(a) && root.querySelector('.ask:not(.out)')) { var keepAsk = state.ask; closeAsk(function () { state.ask = keepAsk; act(el); }); return; }
+    if (/-yes$/.test(a) && document.querySelector('.ask:not(.out)')) { var keepAsk = state.ask; closeAsk(function () { state.ask = keepAsk; act(el); }); return; }
+    if (a === 'upd-yes') { updateNow(); return; }
     if (a === 'member') { state.open = state.open === key ? null : key; state.ask = null; if (!MANY || true) { /* reveals persist per card */ } }
     else if (a === 'notes') state.notes = !state.notes;
     else if (a === 'mreveal') setOne(state.shown, key + ':' + n);
@@ -245,10 +350,10 @@
     else if (a === 'gmore') { state.gAll = !state.gAll; if (!state.gAll && state.gOpen && W.guests[0].key !== state.gOpen) state.gOpen = null; }
     else if (a === 'lreveal') { setOne(state.late, n); state.rounds = null; }
     else if (a === 'late-all') {
-      var wins = W.competitions;
+      var wins = latestComps();
       if (el.dataset.mode === 'hide') { wins.forEach(function (c) { delete state.late[c.n]; }); state.rounds = null; } else { state.ask = 'late'; return openAsk(el); }
     }
-    else if (a === 'late-yes') { W.competitions.forEach(function (c) { state.late[c.n] = true; }); state.ask = null; }
+    else if (a === 'late-yes') { latestComps().forEach(function (c) { state.late[c.n] = true; }); state.ask = null; }
     else if (a === 'rounds') state.rounds = n;
     else if (a === 'rounds-x') state.rounds = null;
     else if (a === 'page') { state.page = +el.dataset.p; state.rounds = null; state.ask = null; }
@@ -261,8 +366,10 @@
     var wrap = btn.parentNode, old = wrap.querySelector('.ask');
     if (old) old.remove();
     var tmp = document.createElement('div');
-    tmp.innerHTML = ask(btn.dataset.askTitle, btn.dataset.askText, btn.dataset.askYes);
+    tmp.innerHTML = ask(btn.dataset.askTitle, btn.dataset.askText, btn.dataset.askYes, btn.dataset.askLabel);
     var el = tmp.firstChild;
+    if (btn.dataset.askClass) el.classList.add(btn.dataset.askClass);
+    if (btn.dataset.askNote) { var nb = el.querySelector('.ask-btns'), ns = document.createElement('span'); ns.className = 'ask-note'; ns.textContent = btn.dataset.askNote; nb.insertBefore(ns, nb.firstChild); }
     el.style.animation = 'none';
     wrap.appendChild(el);
     var b = btn.getBoundingClientRect(), q = el.getBoundingClientRect();
@@ -271,23 +378,23 @@
     el.style.animation = '';
   }
   function closeAsk(then) {
-    var el = root.querySelector('.ask');
+    var el = document.querySelector('.ask');
     state.ask = null;
     if (!el) { if (then) then(); return; }
     el.classList.add('out');
     setTimeout(function () { el.remove(); if (then) then(); }, 150);
   }
-  function pageList() { var f = state.page * PER_PAGE; return W.competitions.slice(f, f + PER_PAGE); }
+  function pageList() { var f = state.page * PER_PAGE; return latestComps().slice(f, f + PER_PAGE); }
   document.addEventListener('click', function (e) {
     var el = e.target.closest('[data-act]');
-    if (el && root.contains(el)) {
+    if (el && (root.contains(el) || el.closest('.upd-wrap'))) {
       if (el.disabled) return;
       if (el.dataset.act === 'member' && e.target.closest('a')) return;
       if (el.dataset.hold && e.detail !== 0) return;
       return act(el);
     }
     // click outside a popup closes it
-    if (root.contains(e.target) && !e.target.closest('.ask, .rounds-pop')) {
+    if (!e.target.closest('.ask, .rounds-pop, .upd-btn')) {
       if (state.ask) closeAsk();
       else if (state.rounds != null) { state.rounds = null; render(); }
     }
@@ -387,7 +494,7 @@
   }
   function loadHeader() {
     var liveUrl = DEFAULT_LIVE;
-    getJson('../data.json').catch(function () { return null; }).then(function (local) {
+    return getJson('../data.json').catch(function () { return null; }).then(function (local) {
       local = validData(local);
       var u = local && local.site && local.site.liveUrl;
       if (typeof u === 'string' && /^https:\/\//.test(u)) liveUrl = u;
@@ -399,7 +506,7 @@
           var n = liveCount(site, lj);
           $('live-count').hidden = n === 0; $('live-count-text').textContent = n ? n + ' LIVE NOW' : '';
         }
-        if (W) { renderTitle(); render(); }
+        if (WFULL) { var changed = pickData(); renderTitle(); if (changed) render(); }
       });
     });
   }
@@ -412,19 +519,24 @@
     urls.forEach(function (u) { var i = new Image(); i.decoding = 'async'; i.src = u; kept.push(i); });
     // Video thumbnails (next pages, revealed cards) are fetched once the page is idle.
     var later = function () {
-      var ids = {}; W.competitions.forEach(function (c) { ids[c.id] = 1; }); W.members.forEach(function (m) { m.wins.forEach(function (w) { ids[w.id] = 1; }); });
+      var ids = {}; latestComps().forEach(function (c) { ids[c.id] = 1; }); W.members.forEach(function (m) { m.wins.forEach(function (w) { ids[w.id] = 1; }); });
       Object.keys(ids).forEach(function (id) { var i = new Image(); i.src = 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'; kept.push(i); });
     };
     if (window.requestIdleCallback) requestIdleCallback(later, { timeout: 3000 }); else setTimeout(later, 1500);
   }
 
   // ---------- start ----------
-  getJson('../wiki-data.json').then(function (j) {
-    W = j; state.open = null; preload();
+  var firstHeader = loadHeader().catch(function () { return null; });
+  Promise.all([getJson('../wiki-data.json'), getJson('../wiki-data-prev.json').catch(function () { return null; })]).then(function (r) {
+    WFULL = r[0]; WPREV = r[1];
+    // Wait (briefly) for the channel data, so the newest video's upload time is known before anything is drawn.
+    return Promise.race([firstHeader, new Promise(function (res) { setTimeout(res, 4000); })]);
+  }).then(function () {
+    pickData(); if (!W) W = WFULL;
+    state.open = null; preload();
     renderTitle(); render();
   }).catch(function () {
     root.innerHTML = '<p class="notice">Could not load the scoreboard. Please try again in a minute.</p>';
   });
-  loadHeader();
   setInterval(loadHeader, 60 * 1000);
 })();

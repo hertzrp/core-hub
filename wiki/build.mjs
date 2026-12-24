@@ -23,7 +23,7 @@ const num = (v) => (typeof v === 'number' ? v : v == null || v === '' ? null : N
 const dateOf = (v) => (v && typeof v === 'object' && v.date ? v.date : typeof v === 'string' ? v.slice(0, 10) : null);
 const round4 = (x) => (x == null ? null : Math.round(x * 10000) / 10000);
 
-export function buildWiki({ sheets, config, channelVideos = null, nowIso = new Date().toISOString() }) {
+export function buildWiki({ sheets, config, channelVideos = null, nowIso = new Date().toISOString(), excludeN = null }) {
   const report = { errors: [], warnings: [], notes: [] };
   const videos = table(sheets.Videos).map((r) => ({
     n: num(r['#']),
@@ -49,6 +49,15 @@ export function buildWiki({ sheets, config, channelVideos = null, nowIso = new D
     player: String(r.Player || '').trim(), status: String(r.Status || '').trim(),
     played: num(r['Rounds played']), wins: num(r['Round wins']), rate: num(r['Win rate']), avg: num(r['Avg place']), videoWins: num(r['Video wins']),
   }));
+
+  if (excludeN != null) {   // the same data without one video (used for the 24-hour hold-back copy)
+    const keep = (r) => r.n !== excludeN;
+    videos.splice(0, videos.length, ...videos.filter(keep));
+    results.splice(0, results.length, ...results.filter(keep));
+    rounds.splice(0, rounds.length, ...rounds.filter(keep));
+    matchups.splice(0, matchups.length, ...matchups.filter(keep));
+    standingsTab.length = 0;
+  }
 
   // ---- sanity checks on the sheet itself
   const byN = new Map();
@@ -118,7 +127,7 @@ export function buildWiki({ sheets, config, channelVideos = null, nowIso = new D
     if (!known.has(t.player)) report.warnings.push(`${t.player} is on the Standings tab but not in config/wiki.json.`);
     else if (statusOf(t.player) !== t.status) report.warnings.push(`${t.player} is "${t.status}" on the sheet but listed as a ${statusOf(t.player).toLowerCase()} in config/wiki.json.`);
   }
-  for (const p of Object.keys(stat)) if (!standingsTab.some((t) => t.player === p)) report.errors.push(`${p} has results but is missing from the Standings tab.`);
+  if (excludeN == null) for (const p of Object.keys(stat)) if (!standingsTab.some((t) => t.player === p)) report.errors.push(`${p} has results but is missing from the Standings tab.`);
   report.notes.push(`Standings check: ${standingsTab.length - mismatches} of ${standingsTab.length} players match the Standings tab exactly.`);
   if (unknownPeople.size) report.warnings.push(`New people without a photo or config entry: ${[...unknownPeople].join(', ')}. They show a "?" avatar until added to config/wiki.json.`);
 
@@ -244,5 +253,14 @@ function main(argv) {
   if (report.errors.length && !force) { console.error('\nNot written: fix the errors above (or add --force).'); process.exit(1); }
   writeFileSync(out, JSON.stringify(data) + '\n');
   console.log(`\nWrote ${out}`);
+  // The same data without the newest video: the site shows this for the video's first 24 hours.
+  const latest = data.lastLogged;
+  if (latest) {
+    const prev = buildWiki({ sheets: readXlsx(file), config, channelVideos, excludeN: latest.n }).data;
+    prev.heldBack = { n: latest.n, id: latest.id, date: latest.date };
+    const prevOut = out.replace(/wiki-data\.json$/, 'wiki-data-prev.json');
+    writeFileSync(prevOut, JSON.stringify(prev) + '\n');
+    console.log(`Wrote ${prevOut} (without video #${latest.n}, held back for 24 hours)`);
+  }
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv);
