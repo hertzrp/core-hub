@@ -316,20 +316,69 @@
   function undoUpdate() {
     if (!canUndo()) return;
     var id = WFULL.lastLogged.id, before = boardSnapshot(), oldKing = kingKey();
+    var calm1 = document.documentElement.hasAttribute('data-reduce-motion') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    var arrowRect = $('undo-btn').getBoundingClientRect();
     state.updated = null; clearUpdFlag(id);
     W = WPREV; state.page = 0; state.rounds = null; state.open = null; closeAsk();
     try { if (window.goatcounter && window.goatcounter.count && /^(arecoreboys\.live|hertzrp\.github\.io)$/.test(location.hostname)) window.goatcounter.count({ path: 'click-wiki-undo-update', title: 'Undo scoreboard update', event: true }); } catch (e) {}
-    renderTitle(); render(); animateBoard(before); crownIntro(oldKing);
+    renderTitle();
+    if (!calm1 && arrowRect.width && !$('upd-card').hidden) cardIntro($('upd-card'), arrowRect);
+    render(); animateBoard(before); crownIntro(oldKing);
   }
   $('undo-btn').addEventListener('click', undoUpdate);
+  // Undo: the card comes back out of the undo arrow, which glows blue while it does.
+  function cardIntro(real, ar) {
+    var h = real.offsetHeight, u = $('undo-btn');
+    var clone = real.cloneNode(true);
+    Array.prototype.forEach.call(clone.querySelectorAll('[id]'), function (n) { n.removeAttribute('id'); });
+    Array.prototype.forEach.call(clone.querySelectorAll('.ask'), function (n) { n.remove(); });
+    clone.removeAttribute('id'); clone.hidden = false;
+    var wrap = document.createElement('div'); wrap.className = 'upd-ghost'; wrap.style.height = '0px'; wrap.style.margin = '0'; wrap.appendChild(clone);
+    real.parentNode.insertBefore(wrap, real); real.hidden = true;
+    var c = clone.getBoundingClientRect();
+    clone.style.transition = 'none'; clone.style.opacity = '0';
+    clone.style.transform = 'translate(' + Math.round(ar.left + ar.width / 2 - (c.left + c.width / 2)) + 'px,' + Math.round(ar.top + ar.height / 2 - (c.top + c.height / 2)) + 'px) scale(.05)';
+    u.hidden = false; u.classList.add('link');
+    void wrap.offsetWidth;
+    clone.style.transition = ''; clone.style.opacity = '1'; clone.style.transform = '';
+    wrap.style.height = h + 'px'; wrap.style.margin = '';
+    setTimeout(function () { wrap.remove(); real.hidden = false; u.classList.remove('link'); u.hidden = !canUndo(); }, 750);
+  }
+  function cardOutro(clone, ref) {
+    Array.prototype.forEach.call(clone.querySelectorAll('[id]'), function (n) { n.removeAttribute('id'); });
+    Array.prototype.forEach.call(clone.querySelectorAll('.ask'), function (n) { n.remove(); });
+    clone.removeAttribute('id'); clone.hidden = false;
+    var wrap = document.createElement('div'); wrap.className = 'upd-ghost'; wrap.appendChild(clone);
+    ref.parentNode.insertBefore(wrap, ref);
+    var h0 = wrap.offsetHeight, u = $('undo-btn');
+    wrap.style.height = h0 + 'px';
+    setTimeout(function () {
+      wrap.classList.add('done');
+      clone.querySelector('.upd-card-main').innerHTML = '<div class="upd-ok"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Scoreboard updated</div>';
+      var bw = clone.querySelector('.upd-wrap'); if (bw) bw.remove();
+      wrap.style.height = 'auto'; var h1 = wrap.offsetHeight; wrap.style.height = h0 + 'px'; void wrap.offsetWidth; wrap.style.height = h1 + 'px';
+    }, 30);
+    setTimeout(function () {
+      var a = u.getBoundingClientRect(), c = clone.getBoundingClientRect();
+      if (a.width) clone.style.transform = 'translate(' + Math.round(a.left + a.width / 2 - (c.left + c.width / 2)) + 'px,' + Math.round(a.top + a.height / 2 - (c.top + c.height / 2)) + 'px) scale(.05)';
+      clone.style.opacity = '0'; wrap.style.height = '0px'; wrap.style.margin = '0';
+      u.classList.add('link');
+    }, 1250);
+    setTimeout(function () { wrap.remove(); }, 2000);
+    setTimeout(function () { u.classList.remove('link'); }, 2600);
+  }
   function updateNow() {
     if (!WFULL || W === WFULL) return;
     var id = WFULL.lastLogged.id, before = boardSnapshot();
+    var cardEl = $('upd-card'), calm0 = document.documentElement.hasAttribute('data-reduce-motion') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    var ghost = !cardEl.hidden && !calm0 ? cardEl.cloneNode(true) : null;
     var oldKing = (root.querySelector('.crown') || {}).closest ? (root.querySelector('.crown').closest('.lb-row') || {}).dataset : null; oldKing = oldKing && oldKing.key;
     state.updated = id; setUpdFlag(id);
     W = WFULL; state.page = 0; state.rounds = null; state.open = null;
     try { if (window.goatcounter && window.goatcounter.count && /^(arecoreboys\.live|hertzrp\.github\.io)$/.test(location.hostname)) window.goatcounter.count({ path: 'click-wiki-update-scoreboard', title: 'Update scoreboard from last video', event: true }); } catch (e) {}
-    renderTitle(); render(); animateBoard(before);
+    renderTitle(); render();
+    if (ghost && $('upd-card').hidden) cardOutro(ghost, $('upd-card'));
+    animateBoard(before);
     crownIntro(oldKing);
   }
   function toggleUpdAsk(btn) {

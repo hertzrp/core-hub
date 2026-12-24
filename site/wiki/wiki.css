@@ -1,12 +1,12 @@
 /* CORE Boys Wiki. Shares the main site's colors, header, banner, pager and footer (../styles.css). */
 :root, [data-theme="light"] {
   --dash-card: #B9B5AB; --dash: #8A877F; --track: #E5E2DA; --btn2: #EFEBE4;
-  --amber-text: #7A5800; --note-red: #D92D23; --bar-red: rgba(217, 45, 35, .32);
+  --amber-text: #7A5800; --note-red: #D92D23; --bar-red: rgba(217, 45, 35, .32); --ok-text: #15803D; --ok-bg: rgba(22, 163, 74, .12); --ok-line: rgba(22, 163, 74, .5); --blue-text: #2563EB; --blue-bg: rgba(37, 99, 235, .14);
   --inset: #F6F4EF;
 }
 [data-theme="dark"] {
   --dash-card: #55555E; --dash: #55555E; --track: #22222A; --btn2: #22222A;
-  --amber-text: #F5B301; --note-red: #FF6A60; --bar-red: rgba(255, 59, 48, .38);
+  --amber-text: #F5B301; --note-red: #FF6A60; --bar-red: rgba(255, 59, 48, .38); --ok-text: #4ADE80; --ok-bg: rgba(74, 222, 128, .14); --ok-line: rgba(74, 222, 128, .45); --blue-text: #60A5FA; --blue-bg: rgba(96, 165, 250, .18);
   --inset: #0E0E11;
 }
 .wiki-page .page { max-width: 1280px; padding: 0 32px 48px; }
@@ -495,3 +495,11 @@ button.gcard.hid .wact { flex: none; font-size: 12px; font-weight: 700; }
 .undo-btn[hidden] { display: none; }
 .undo-btn:hover { color: var(--text); background: var(--chip, rgba(128,128,128,.14)); }
 .undo-btn:active { transform: rotate(-60deg) scale(.92); }
+
+/* after Yes, update: the card turns green, says updated, then tucks into the undo arrow */
+.upd-ghost { margin: 14px 0; overflow: visible; transition: height .6s cubic-bezier(.22, 1, .36, 1), margin .6s cubic-bezier(.22, 1, .36, 1); }
+.upd-ghost .upd-card { margin: 0; align-items: center; transform-origin: 50% 50%; transition: transform .6s cubic-bezier(.65, 0, .35, 1), opacity .45s ease .12s, background .35s, border-color .35s; }
+.upd-ghost.done .upd-card { background: var(--ok-bg); border-color: var(--ok-line); }
+.upd-ok { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: var(--ok-text); }
+.upd-ok svg { flex: none; }
+.undo-btn.link { color: var(--blue-text); border-color: var(--blue-text); background: var(--blue-bg); transform: scale(1.25) rotate(-90deg); }
