@@ -55,7 +55,7 @@
       var sub = plural(m.roundWins, 'round win', 'round wins') + ' · ' + pct(m.winRate) + ' · avg ' + one(m.avgPlace);
       var row = '<div class="lb-row' + (open ? ' open' : '') + '" role="button" tabindex="0" data-act="member" data-key="' + esc(m.key) + '" aria-expanded="' + open + '">' +
         rank +
-        '<span class="who"><img class="av' + ring + '" src="' + esc(av(m.key)) + '" alt=""><span class="who-text"><span class="nm">' + esc(m.display) + '</span><span class="sub">' + esc(sub) + '</span></span></span>' +
+        '<span class="who"><img class="av' + ring + '" width="48" height="48" decoding="async" src="' + esc(av(m.key)) + '" alt=""><span class="who-text"><span class="nm">' + esc(m.display) + '</span><span class="sub">' + esc(sub) + '</span></span></span>' +
         '<span class="barwrap"><span class="bar">' + fill + '</span><span class="vw">' + m.videoWins + '</span></span>' +
         '<span class="c">' + m.roundWins + '</span><span class="c">' + pct(m.winRate) + '</span><span class="c">' + one(m.avgPlace) + '</span>' +
         CHEV + '</div>';
@@ -105,7 +105,7 @@
       var sub = plural(g.roundWins, 'round win', 'round wins') + ' · ' + pct(g.winRate) + ' · avg ' + one(g.avgPlace);
       var row = '<div class="g-row' + (tall ? ' tall' : '') + (has ? '' : ' flat') + (open ? ' open' : '') + '"' + (has ? ' role="button" tabindex="0" data-act="guest" data-key="' + esc(g.key) + '" aria-expanded="' + open + '"' : '') + '>' +
         '<span class="gr">' + g.rank + '</span>' +
-        '<span class="gwho"><img class="gav" src="' + esc(av(g.key)) + '" alt=""><span class="gtext"><span class="gname">' + esc(g.display) + badge + '</span><span class="gsub">' + esc(sub) + '</span></span></span>' +
+        '<span class="gwho"><img class="gav" width="32" height="32" decoding="async" src="' + esc(av(g.key)) + '" alt=""><span class="gtext"><span class="gname">' + esc(g.display) + badge + '</span><span class="gsub">' + esc(sub) + '</span></span></span>' +
         '<span class="gv">' + g.videoWins + '</span><span class="gc">' + g.roundWins + '</span><span class="gc">' + pct(g.winRate) + '</span><span class="gc">' + one(g.avgPlace) + '</span>' +
         (tall ? '<span class="gv-p"><b>' + g.videoWins + '</b><span class="gv-lab">' + (g.videoWins === 1 ? 'video win*' : 'video wins*') + '</span></span>' : '') +
         (has ? CHEV : '<span class="wchev-pad"></span>') + '</div>';
@@ -341,9 +341,23 @@
     });
   }
 
+  // Load every avatar and badge up front (hidden guests included) so rows open instantly.
+  var kept = [];
+  function preload() {
+    var urls = ['../assets/wiki/sidemen-badge.png', '../assets/wiki/youtube-pfp.png', '../' + (W.unknownAvatar || 'assets/wiki/unknown.svg')];
+    Object.keys(W.people || {}).forEach(function (k) { if (W.people[k].avatar) urls.push('../' + W.people[k].avatar); });
+    urls.forEach(function (u) { var i = new Image(); i.decoding = 'async'; i.src = u; kept.push(i); });
+    // Video thumbnails (next pages, revealed cards) are fetched once the page is idle.
+    var later = function () {
+      var ids = {}; W.competitions.forEach(function (c) { ids[c.id] = 1; }); W.members.forEach(function (m) { m.wins.forEach(function (w) { ids[w.id] = 1; }); });
+      Object.keys(ids).forEach(function (id) { var i = new Image(); i.src = 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'; kept.push(i); });
+    };
+    if (window.requestIdleCallback) requestIdleCallback(later, { timeout: 3000 }); else setTimeout(later, 1500);
+  }
+
   // ---------- start ----------
   getJson('../wiki-data.json').then(function (j) {
-    W = j; state.open = null;
+    W = j; state.open = null; preload();
     renderTitle(); render();
   }).catch(function () {
     root.innerHTML = '<p class="notice">Could not load the scoreboard. Please try again in a minute.</p>';
