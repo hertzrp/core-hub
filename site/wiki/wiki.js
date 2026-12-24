@@ -224,6 +224,7 @@
 
   // ---------- newest video is held back for 24 hours ----------
   function updFlag(id) { try { return localStorage.getItem('core-wiki-upd-' + id) === '1'; } catch (e) { return false; } }
+  function clearUpdFlag(id) { try { localStorage.removeItem('core-wiki-upd-' + id); } catch (e) {} }
   function setUpdFlag(id) { try { localStorage.setItem('core-wiki-upd-' + id, '1'); } catch (e) {} }
   function publishedMs(id, date) {
     var vs = site && site.core && site.core.channel && site.core.channel.allVideos, v = vs && vs.filter(function (x) { return x.id === id; })[0];
@@ -298,6 +299,29 @@
       setTimeout(function () { el.style.position = ''; el.style.zIndex = ''; el.style.transition = ''; el.classList.remove('rise'); }, 1100);
     });
   }
+  function kingKey() { var c = root.querySelector('.crown'); return c ? c.closest('.lb-row').dataset.key : null; }
+  function crownIntro(oldKing) {
+    var cr = root.querySelector('.crown'), nk = cr && cr.closest('.lb-row').dataset.key;
+    var calm = document.documentElement.hasAttribute('data-reduce-motion') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (cr && nk !== oldKing && !calm) { cr.classList.add('wait'); setTimeout(function () { cr.classList.remove('wait'); cr.classList.add('drop'); }, 950); }
+  }
+  // Undo is only offered inside the 24-hour window; after that the updated board is simply the board.
+  function canUndo() {
+    if (!WFULL || !WPREV || !WPREV.heldBack || !WFULL.lastLogged) return false;
+    var id = WFULL.lastLogged.id;
+    if (WPREV.heldBack.id !== id || W !== WFULL) return false;
+    if (!(state.updated === id || updFlag(id))) return false;
+    return Date.now() - publishedMs(id, WFULL.lastLogged.date) < DAY;
+  }
+  function undoUpdate() {
+    if (!canUndo()) return;
+    var id = WFULL.lastLogged.id, before = boardSnapshot(), oldKing = kingKey();
+    state.updated = null; clearUpdFlag(id);
+    W = WPREV; state.page = 0; state.rounds = null; state.open = null; closeAsk();
+    try { if (window.goatcounter && window.goatcounter.count && /^(arecoreboys\.live|hertzrp\.github\.io)$/.test(location.hostname)) window.goatcounter.count({ path: 'click-wiki-undo-update', title: 'Undo scoreboard update', event: true }); } catch (e) {}
+    renderTitle(); render(); animateBoard(before); crownIntro(oldKing);
+  }
+  $('undo-btn').addEventListener('click', undoUpdate);
   function updateNow() {
     if (!WFULL || W === WFULL) return;
     var id = WFULL.lastLogged.id, before = boardSnapshot();
@@ -306,9 +330,7 @@
     W = WFULL; state.page = 0; state.rounds = null; state.open = null;
     try { if (window.goatcounter && window.goatcounter.count && /^(arecoreboys\.live|hertzrp\.github\.io)$/.test(location.hostname)) window.goatcounter.count({ path: 'click-wiki-update-scoreboard', title: 'Update scoreboard from last video', event: true }); } catch (e) {}
     renderTitle(); render(); animateBoard(before);
-    var cr = root.querySelector('.crown'), nk = cr && cr.closest('.lb-row').dataset.key;
-    var calm = document.documentElement.hasAttribute('data-reduce-motion') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-    if (cr && nk !== oldKing && !calm) { cr.classList.add('wait'); setTimeout(function () { cr.classList.remove('wait'); cr.classList.add('drop'); }, 950); }
+    crownIntro(oldKing);
   }
   function toggleUpdAsk(btn) {
     if (state.ask === 'upd') { closeAsk(); return; }
@@ -333,6 +355,7 @@
       var logged = {}; W.loggedIds.forEach(function (id) { logged[id] = 1; });
       n = site.core.channel.allVideos.filter(function (v) { return !logged[v.id] && String(v.published || '').slice(0, 10) >= W.lastLogged.date; }).length;
     }
+    $('undo-btn').hidden = !canUndo();
     var held = W === WPREV && !!WPREV;
     if (held && n < 1) n = 1;
     ['upd-d', 'upd-p', 'upd-c'].forEach(function (id) {
