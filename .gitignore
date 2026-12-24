@@ -25,3 +25,6 @@ twitch*.txt
 *secret*
 *.env
 .env*
+
+# Editor settings
+.vscode/
