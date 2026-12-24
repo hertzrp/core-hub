@@ -339,3 +339,6 @@
   .wcard:not(.hid) > .wwatch { grid-area: wa; justify-self: end; }
 }
 @media (max-width: 860px) and (min-width: 721px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+
+/* no double-tap zoom when tapping quickly (pinch zoom still works) */
+html, body, button, a, .pager-btn { touch-action: manipulation; }
