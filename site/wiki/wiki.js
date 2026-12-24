@@ -87,7 +87,7 @@
   function revealCtl(act, any, all, askOn, title, text, yes, key) {
     var k = key ? ' data-key="' + esc(key) + '"' : '';
     return '<span class="reveal-wrap">' + (any ? '<button type="button" class="pill-btn" data-act="' + act + '"' + k + ' data-mode="hide">Hide all</button>' : '') +
-      (all ? '' : '<button type="button" class="pill-btn" data-act="' + act + '"' + k + ' data-mode="show">Reveal all</button>') + (askOn ? ask(title, text, yes) : '') + '</span>';
+      (all ? '' : '<button type="button" class="pill-btn" data-act="' + act + '"' + k + ' data-mode="show" data-ask-title="' + esc(title) + '" data-ask-text="' + esc(text) + '" data-ask-yes="' + yes + '">Reveal all</button>') + (askOn ? ask(title, text, yes) : '') + '</span>';
   }
   function ask(title, text, yes) {
     return '<div class="ask" role="dialog" aria-label="' + esc(title) + '"><div class="ask-title">' + esc(title) + '</div><div class="ask-text">' + text + '</div><div class="ask-btns"><button type="button" class="pill-btn ask-no" data-act="ask-no">Cancel</button><button type="button" class="pill-btn ask-yes" data-act="' + yes + '">Yes, reveal</button></div></div>';
@@ -219,17 +219,18 @@
   // ---------- events ----------
   function act(el) {
     var a = el.dataset.act, key = el.dataset.key, n = +el.dataset.n;
+    if (/-yes$/.test(a) && root.querySelector('.ask:not(.out)')) { var keepAsk = state.ask; closeAsk(function () { state.ask = keepAsk; act(el); }); return; }
     if (a === 'member') { state.open = state.open === key ? null : key; state.ask = null; if (!MANY || true) { /* reveals persist per card */ } }
     else if (a === 'notes') state.notes = !state.notes;
     else if (a === 'mreveal') setOne(state.shown, key + ':' + n);
     else if (a === 'members-all') {
       var m = W.members.filter(function (x) { return x.key === key; })[0];
       if (el.dataset.mode === 'hide') m.wins.forEach(function (w) { delete state.shown[key + ':' + w.n]; });
-      else state.ask = 'members:' + key;
+      else { state.ask = 'members:' + key; return openAsk(el); }
     }
     else if (a === 'members-yes') { var mm = W.members.filter(function (x) { return 'members:' + x.key === state.ask; })[0]; mm.wins.forEach(function (w) { state.shown[mm.key + ':' + w.n] = true; }); state.ask = null; }
     else if (a === 'g-all') {
-      if (el.dataset.mode === 'hide') guestKeys().forEach(function (k) { delete state.gRev[k]; }); else state.ask = 'guests';
+      if (el.dataset.mode === 'hide') guestKeys().forEach(function (k) { delete state.gRev[k]; }); else { state.ask = 'guests'; return openAsk(el); }
     }
     else if (a === 'g-yes') { guestKeys().forEach(function (k) { state.gRev[k] = true; }); state.ask = null; }
     else if (a === 'ask-no') { closeAsk(); return; }
@@ -239,7 +240,7 @@
     else if (a === 'lreveal') { setOne(state.late, n); state.rounds = null; }
     else if (a === 'late-all') {
       var wins = W.competitions;
-      if (el.dataset.mode === 'hide') { wins.forEach(function (c) { delete state.late[c.n]; }); state.rounds = null; } else state.ask = 'late';
+      if (el.dataset.mode === 'hide') { wins.forEach(function (c) { delete state.late[c.n]; }); state.rounds = null; } else { state.ask = 'late'; return openAsk(el); }
     }
     else if (a === 'late-yes') { W.competitions.forEach(function (c) { state.late[c.n] = true; }); state.ask = null; }
     else if (a === 'rounds') state.rounds = n;
@@ -250,11 +251,25 @@
     else return;
     render();
   }
-  function closeAsk() {
+  function openAsk(btn) {
+    var wrap = btn.parentNode, old = wrap.querySelector('.ask');
+    if (old) old.remove();
+    var tmp = document.createElement('div');
+    tmp.innerHTML = ask(btn.dataset.askTitle, btn.dataset.askText, btn.dataset.askYes);
+    var el = tmp.firstChild;
+    el.style.animation = 'none';
+    wrap.appendChild(el);
+    var b = btn.getBoundingClientRect(), q = el.getBoundingClientRect();
+    el.style.transformOrigin = Math.round(b.left + b.width / 2 - q.left) + 'px ' + Math.round(b.bottom - q.top) + 'px';
+    void el.offsetWidth;
+    el.style.animation = '';
+  }
+  function closeAsk(then) {
     var el = root.querySelector('.ask');
-    if (!el) { state.ask = null; state.rounds = null; render(); return; }
+    state.ask = null;
+    if (!el) { if (then) then(); return; }
     el.classList.add('out');
-    setTimeout(function () { state.ask = null; render(); }, 130);
+    setTimeout(function () { el.remove(); if (then) then(); }, 150);
   }
   function pageList() { var f = state.page * PER_PAGE; return W.competitions.slice(f, f + PER_PAGE); }
   document.addEventListener('click', function (e) {

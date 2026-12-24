@@ -348,12 +348,14 @@ html, body, button, a, .pager-btn { touch-action: manipulation; }
 @keyframes holdwave { to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .holdbtn .liq::before, .holdbtn .liq::after { animation: none; } }
 
-/* confirm popup grows out of the Reveal all button and fades back into it */
-.ask { transform-origin: calc(100% - 44px) -6px; animation: askin .2s cubic-bezier(.2, .8, .2, 1) both; }
-.ask.out { animation: askout .13s ease-in both; pointer-events: none; }
-@keyframes askin { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
-@keyframes askout { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(.94); } }
-@media (prefers-reduced-motion: reduce) { .ask, .ask.out { animation-duration: .01s; } }
+/* confirm popup grows out of the Reveal all button and shrinks back into it */
+.ask { animation: askin .26s cubic-bezier(.22, 1, .36, 1) both; will-change: transform, opacity; }
+.ask.out { animation: askout .15s cubic-bezier(.4, 0, 1, 1) both; pointer-events: none; }
+@keyframes askin { from { opacity: 0; transform: scale(.5); } 60% { opacity: 1; } to { opacity: 1; transform: scale(1); } }
+@keyframes askout { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(.6); } }
+.pill-btn { transition: transform .12s ease, border-color .15s ease, background-color .15s ease; }
+.pill-btn:active { transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) { .ask, .ask.out { animation-duration: .01s; } .pill-btn { transition: none; } }
 
 /* hold-to-reveal cards (phone): fill sweeps left to right */
 [data-hold] { position: relative; overflow: hidden; }
