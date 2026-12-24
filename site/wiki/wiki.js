@@ -152,7 +152,7 @@
     var cards = list.map(function (c) {
       var link = yt(c.id), win;
       if (!state.late[c.n]) {
-        win = '<div class="lwin-box"><button type="button" class="rbtn dashed tap" data-act="lreveal" data-n="' + c.n + '">Reveal winner</button>' + slider('Slide to reveal winner', c.n, 'reveal') + '</div>';
+        win = '<div class="lwin-box"><button type="button" class="rbtn dashed tap" data-act="lreveal" data-n="' + c.n + '">Reveal winner</button>' + slider('Hold to reveal winner', c.n, 'reveal') + '</div>';
       } else if (c.noWinner) {
         win = '<span class="nowin">No overall video winner</span><div class="lwin-box"><button type="button" class="rbtn solid" data-act="rounds" data-n="' + c.n + '">See round winners</button>' +
           (state.rounds === c.n ? roundsPop(c) : '') + '</div>';
@@ -173,7 +173,7 @@
     return '<section aria-label="Latest competitions">' + head + '<div class="lt-grid">' + cards + '</div>' + pager + '</section>';
   }
   function slider(label, n, kind) {
-    return '<div class="slider" data-kind="' + kind + '" data-n="' + n + '"><span class="lab">' + label + '</span><button type="button" class="knob" aria-label="' + esc(label) + '" tabindex="-1"><svg viewBox="0 0 16 16"><path d="M5 3l5 5-5 5"/></svg></button></div>';
+    return '<button type="button" class="holdbtn" data-kind="' + kind + '" data-n="' + n + '" aria-label="' + esc(label) + '"><span class="liq"></span><span class="lab">' + label + '</span></button>';
   }
   function roundsPop(c) {
     var rows = c.rounds.map(function (r) {
@@ -232,7 +232,7 @@
       if (el.dataset.mode === 'hide') guestKeys().forEach(function (k) { delete state.gRev[k]; }); else state.ask = 'guests';
     }
     else if (a === 'g-yes') { guestKeys().forEach(function (k) { state.gRev[k] = true; }); state.ask = null; }
-    else if (a === 'ask-no') state.ask = null;
+    else if (a === 'ask-no') { closeAsk(); return; }
     else if (a === 'guest') state.gOpen = state.gOpen === key ? null : key;
     else if (a === 'greveal') state.gRev[key] = true;
     else if (a === 'gmore') { state.gAll = !state.gAll; if (!state.gAll && state.gOpen && W.guests[0].key !== state.gOpen) state.gOpen = null; }
@@ -250,6 +250,12 @@
     else return;
     render();
   }
+  function closeAsk() {
+    var el = root.querySelector('.ask');
+    if (!el) { state.ask = null; state.rounds = null; render(); return; }
+    el.classList.add('out');
+    setTimeout(function () { state.ask = null; render(); }, 130);
+  }
   function pageList() { var f = state.page * PER_PAGE; return W.competitions.slice(f, f + PER_PAGE); }
   document.addEventListener('click', function (e) {
     var el = e.target.closest('[data-act]');
@@ -260,7 +266,8 @@
     }
     // click outside a popup closes it
     if (root.contains(e.target) && !e.target.closest('.ask, .rounds-pop')) {
-      if (state.ask || state.rounds != null) { state.ask = null; state.rounds = null; render(); }
+      if (state.ask) closeAsk();
+      else if (state.rounds != null) { state.rounds = null; render(); }
     }
   });
   // Counts clicks on "See who's live" (back to the main site) as a GoatCounter event.
@@ -270,35 +277,39 @@
     if (gc && typeof gc.count === 'function') gc.count({ path: 'click-wiki-back-to-main', title: 'Clicked See who\'s live on the wiki', event: true });
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && (state.ask || state.rounds != null)) { state.ask = null; state.rounds = null; render(); return; }
+    if (e.key === 'Escape' && (state.ask || state.rounds != null)) { if (state.ask) closeAsk(); else { state.rounds = null; render(); } return; }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[role="button"][data-act]')) { e.preventDefault(); act(e.target); }
   });
 
   // ---------- phone slider ----------
+  var HOLD_MS = 700;
   function bindSliders() {
-    Array.prototype.forEach.call(root.querySelectorAll('.slider'), function (s) {
-      var knob = s.querySelector('.knob'), startX = 0, dx = 0, max = 0, down = false;
-      knob.addEventListener('pointerdown', function (e) {
-        down = true; startX = e.clientX; dx = 0; max = s.clientWidth - knob.offsetWidth - 4;
-        try { knob.setPointerCapture(e.pointerId); } catch (x) {}
-        knob.style.transition = 'none';
-      });
-      knob.addEventListener('pointermove', function (e) {
-        if (!down) return;
-        dx = Math.max(0, Math.min(max, e.clientX - startX));
-        knob.style.transform = 'translateX(' + dx + 'px)';
-      });
-      function end() {
-        if (!down) return; down = false;
-        var done = dx >= max * 0.8 && max > 0;
-        if (done) {
-          var n = +s.dataset.n;
-          setOne(state.late, n); state.rounds = null;
-          render();
-        } else { knob.style.transition = 'transform .2s ease'; knob.style.transform = ''; }
+    Array.prototype.forEach.call(root.querySelectorAll('.holdbtn'), function (btn) {
+      var liq = btn.querySelector('.liq'), lab = btn.querySelector('.lab'), idle = lab.textContent;
+      var p = 0, holding = false, raf = null, last = 0, fin = false;
+      function paint() {
+        liq.style.transform = 'translateY(' + (100 - p * 100) + '%)';
+        btn.classList.toggle('full', p > 0.5);
       }
-      knob.addEventListener('pointerup', end);
-      knob.addEventListener('pointercancel', end);
+      function tick(t) {
+        p += (holding ? 1 : -1.8) * (t - last) / HOLD_MS; last = t;
+        if (p >= 1) { p = 1; paint(); done(); return; }
+        if (p <= 0) { p = 0; paint(); raf = null; lab.textContent = idle; return; }
+        paint(); raf = requestAnimationFrame(tick);
+      }
+      function begin() { if (fin) return; holding = true; lab.textContent = 'Keep holding...'; if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } }
+      function end() { if (fin) return; holding = false; if (!raf && p > 0) { last = performance.now(); raf = requestAnimationFrame(tick); } else if (!raf) lab.textContent = idle; }
+      function done() {
+        fin = true; holding = false;
+        try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) {}
+        setOne(state.late, +btn.dataset.n); state.rounds = null; render();
+      }
+      btn.addEventListener('pointerdown', function (e) { e.preventDefault(); begin(); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { btn.addEventListener(n, end); });
+      btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      btn.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); begin(); } });
+      btn.addEventListener('keyup', function (e) { if (e.key === 'Enter' || e.key === ' ') end(); });
+      btn.addEventListener('blur', end);
     });
   }
 

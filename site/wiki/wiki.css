@@ -166,7 +166,7 @@
 .winpill .stack img { width: 24px; height: 24px; margin-left: -6px; }
 .winpill .stack img:first-child { margin-left: 0; }
 .winpill span.names { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.slider { display: none; }
+.holdbtn { display: none; }
 .rounds-pop { position: absolute; left: 50%; width: 300px; margin-left: -150px; bottom: 48px; z-index: 20; padding: 10px 14px 4px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); color: var(--text); box-shadow: 0 16px 40px rgba(0, 0, 0, .35); text-align: left; }
 .rp-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 6px; }
 .rp-head b { font-size: 14px; }
@@ -287,10 +287,12 @@
   .lmeta .wwatch { font-size: 11px; }
   .rbtn.tap { display: none; }
   .winpill { height: 36px; font-size: 12px; }
-  .slider { position: relative; display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 36px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); font-size: 12px; font-weight: 700; color: var(--muted); user-select: none; -webkit-user-select: none; touch-action: pan-y; }
-  .slider .lab { padding-left: 40px; }
-  .knob { position: absolute; left: 2px; top: 2px; display: flex; align-items: center; justify-content: center; width: 48px; height: 30px; padding: 0; border: 0; border-radius: 999px; background: var(--text); color: var(--surface); cursor: grab; touch-action: pan-y; }
-  .knob svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+  .holdbtn { position: relative; display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 36px; padding: 0; overflow: hidden; border-radius: 999px; border: 1px dashed var(--dash); background: transparent; color: var(--text); font: 700 12px Inter, system-ui, sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; cursor: pointer; }
+  .holdbtn .lab { position: relative; z-index: 1; transition: color .12s ease; }
+  .holdbtn.full .lab { color: #18181B; }
+  .holdbtn .liq { position: absolute; inset: 0; transform: translateY(100%); background: #F5B301; }
+  .holdbtn .liq::before, .holdbtn .liq::after { content: ""; position: absolute; left: 0; top: -8px; width: 200%; height: 9px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 10' preserveAspectRatio='none'%3E%3Cpath d='M0 5 Q10 0 20 5 T40 5 V10 H0Z' fill='%23F5B301'/%3E%3C/svg%3E") repeat-x; background-size: 50% 100%; animation: holdwave 1.1s linear infinite; }
+  .holdbtn .liq::after { top: -5px; opacity: .5; animation-duration: 1.7s; animation-direction: reverse; }
   .rbtn.solid { height: 36px; font-size: 12px; }
   .rounds-pop { left: 0; right: 0; width: auto; margin-left: 0; bottom: 44px; }
 
@@ -342,3 +344,13 @@
 
 /* no double-tap zoom when tapping quickly (pinch zoom still works) */
 html, body, button, a, .pager-btn { touch-action: manipulation; }
+
+@keyframes holdwave { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .holdbtn .liq::before, .holdbtn .liq::after { animation: none; } }
+
+/* confirm popup grows out of the Reveal all button and fades back into it */
+.ask { transform-origin: calc(100% - 44px) -6px; animation: askin .2s cubic-bezier(.2, .8, .2, 1) both; }
+.ask.out { animation: askout .13s ease-in both; pointer-events: none; }
+@keyframes askin { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
+@keyframes askout { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(.94); } }
+@media (prefers-reduced-motion: reduce) { .ask, .ask.out { animation-duration: .01s; } }
