@@ -146,9 +146,9 @@
     var cs = W.competitions, pages = Math.ceil(cs.length / PER_PAGE);
     if (state.page >= pages) state.page = pages - 1;
     var from = state.page * PER_PAGE, list = cs.slice(from, from + PER_PAGE);
-    var anyWin = list.length > 0;
-    var allShown = list.every(function (c) { return state.late[c.n]; });
-    var head = '<div class="lt-head"><h2>Latest competitions <span class="h2-count">' + cs.length + ' total</span></h2>' + (anyWin ? revealCtl('late-all', list.some(function (c) { return state.late[c.n]; }), allShown, state.ask === 'late', 'Reveal all winners?', 'This shows every winner on this page.', 'late-yes') : '') + '</div>';
+    var anyWin = cs.length > 0;
+    var allShown = cs.every(function (c) { return state.late[c.n]; });
+    var head = '<div class="lt-head"><h2>Latest competitions <span class="h2-count">' + cs.length + ' total</span></h2>' + (anyWin ? revealCtl('late-all', cs.some(function (c) { return state.late[c.n]; }), allShown, state.ask === 'late', 'Reveal all winners?', 'This shows the winners of all ' + cs.length + ' competitions.', 'late-yes') : '') + '</div>';
     var cards = list.map(function (c) {
       var link = yt(c.id), win;
       if (!state.late[c.n]) {
@@ -238,10 +238,10 @@
     else if (a === 'gmore') { state.gAll = !state.gAll; if (!state.gAll && state.gOpen && W.guests[0].key !== state.gOpen) state.gOpen = null; }
     else if (a === 'lreveal') { setOne(state.late, n); state.rounds = null; }
     else if (a === 'late-all') {
-      var wins = pageList();
+      var wins = W.competitions;
       if (el.dataset.mode === 'hide') { wins.forEach(function (c) { delete state.late[c.n]; }); state.rounds = null; } else state.ask = 'late';
     }
-    else if (a === 'late-yes') { pageList().forEach(function (c) { state.late[c.n] = true; }); state.ask = null; }
+    else if (a === 'late-yes') { W.competitions.forEach(function (c) { state.late[c.n] = true; }); state.ask = null; }
     else if (a === 'rounds') state.rounds = n;
     else if (a === 'rounds-x') state.rounds = null;
     else if (a === 'page') { state.page = +el.dataset.p; state.rounds = null; state.ask = null; }
