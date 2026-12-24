@@ -447,3 +447,46 @@ button.gcard.hid .wact { flex: none; font-size: 12px; font-weight: 700; }
 @media (max-width: 720px) { .crown { width: 21px; height: 21px; left: -6px; top: -11px; } }
 
 .ask-note { margin-right: auto; align-self: center; font-size: 12px; font-weight: 600; color: var(--muted); }
+
+/* option B: notice card above the leaderboard replaces the header pill and button */
+.behind-d, .upd-wrap-d, .behind-row { display: none !important; }
+.upd-card { display: flex; align-items: center; gap: 14px; margin: 14px 0 14px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card, var(--bg)); }
+.upd-card[hidden] { display: none; }
+.upd-card-th { flex: none; width: 112px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--line); display: block; }
+.upd-card-th img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.upd-card-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.upd-card-title { font-size: 15px; font-weight: 700; line-height: 1.25; color: var(--text); text-decoration: none; }
+.upd-card-title:hover { text-decoration: underline; text-underline-offset: 2px; }
+.upd-card-sub { font-size: 12px; color: var(--amber-text, var(--muted)); font-weight: 600; }
+.upd-wrap-c .ask { left: auto; right: 0; }
+.upd-c { height: 34px; margin-left: 0; }
+@media (max-width: 720px) {
+  .upd-card { flex-wrap: wrap; gap: 10px 12px; }
+  .upd-card-th { width: 96px; }
+  .upd-wrap-c { display: block; width: 100%; }
+  .upd-c { width: 100%; height: 38px; font-size: 13px; }
+  .upd-wrap-c .ask.ask-video { left: 0; right: 0; margin: 0 auto; }
+}
+
+/* card with several videos, locked button, TBD winner */
+.upd-card { align-items: flex-start; }
+.upd-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.upd-card-head { font-size: 12px; font-weight: 700; color: var(--amber-text); }
+.upd-items { display: flex; flex-direction: column; gap: 10px; }
+.upd-item { display: flex; align-items: center; gap: 12px; }
+.upd-card-sub.is-tbd { color: var(--muted); }
+.upd-wrap-c { align-self: center; }
+.upd-btn.locked { background: transparent; color: var(--muted); border-color: var(--line); cursor: not-allowed; gap: 6px; }
+.upd-btn.locked:hover { opacity: 1; }
+.upd-btn.shake { animation: updshake .35s; }
+@keyframes updshake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+.lwin .tbd { display: block; text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); padding: 10px 0; }
+@media (max-width: 720px) {
+  .upd-card { flex-direction: column; align-items: stretch; }
+  .upd-item .upd-card-th { width: 96px; }
+}
+
+/* video length badge on thumbnails */
+.lthumb, .upd-card-th { position: relative; }
+.wdur { position: absolute; right: 6px; bottom: 6px; padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,.82); color: #fff; font-size: 12px; font-weight: 700; line-height: 1.5; }
+@media (max-width: 720px) { .wdur { right: 4px; bottom: 4px; font-size: 10px; padding: 0 4px; } }

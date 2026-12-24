@@ -145,17 +145,39 @@
 
   // ---------- latest competitions ----------
   // The newest video always shows in Latest competitions (its winner stays behind hold to reveal); only the leaderboard is held back.
-  function latestComps() { return WFULL ? WFULL.competitions : W.competitions; }
+  // Videos on the channel that are newer than the last one in the sheet: not tallied yet, so no winner and no scoreboard change until Ryan logs them.
+  function pendingVideos() {
+    if (!WFULL || !WFULL.lastLogged || !site || !site.core || !site.core.channel || !Array.isArray(site.core.channel.allVideos)) return [];
+    var logged = {}; WFULL.loggedIds.forEach(function (id) { logged[id] = 1; });
+    var ll = WFULL.lastLogged, vs = site.core.channel.allVideos, base = vs.filter(function (x) { return x.id === ll.id; })[0];
+    var cutoff = base && Date.parse(base.published) ? Date.parse(base.published) : Date.parse(ll.date + 'T00:00:00Z') + DAY;
+    return vs.filter(function (v) { return !logged[v.id] && Date.parse(v.published) > cutoff; })
+      .sort(function (a, b) { return Date.parse(b.published) - Date.parse(a.published); });
+  }
+  var pendSig = '';
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function latestComps() {
+    var base = WFULL ? WFULL.competitions : W.competitions;
+    var pend = pendingVideos().map(function (v) {
+      var d = new Date(v.published);
+      return { n: 'p-' + v.id, id: v.id, title: v.title || 'New video', date: d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()), pending: true };
+    });
+    return pend.concat(base);
+  }
+  function realComps() { return latestComps().filter(function (c) { return !c.pending; }); }
   function renderLatest() {
     var cs = latestComps(), pages = Math.ceil(cs.length / PER_PAGE);
     if (state.page >= pages) state.page = pages - 1;
     var from = state.page * PER_PAGE, list = cs.slice(from, from + PER_PAGE);
-    var anyWin = cs.length > 0;
-    var allShown = cs.every(function (c) { return state.late[c.n]; });
-    var head = '<div class="lt-head"><h2>Latest competitions <span class="h2-count">' + cs.length + ' total</span></h2>' + (anyWin ? revealCtl('late-all', cs.some(function (c) { return state.late[c.n]; }), allShown, state.ask === 'late', 'Reveal all winners?', 'This shows the winners of all ' + cs.length + ' competitions.', 'late-yes') : '') + '</div>';
+    var real = cs.filter(function (c) { return !c.pending; }), npend = cs.length - real.length;
+    var anyWin = real.length > 0;
+    var allShown = real.every(function (c) { return state.late[c.n]; });
+    var head = '<div class="lt-head"><h2>Latest competitions <span class="h2-count">' + real.length + ' total' + (npend ? ' · ' + npend + ' awaiting' : '') + '</span></h2>' + (anyWin ? revealCtl('late-all', real.some(function (c) { return state.late[c.n]; }), allShown, state.ask === 'late', 'Reveal all winners?', 'This shows the winners of all ' + cs.length + ' competitions.', 'late-yes') : '') + '</div>';
     var cards = list.map(function (c) {
       var link = yt(c.id), win;
-      if (!state.late[c.n]) {
+      if (c.pending) {
+        win = '<div class="lwin-box"><span class="tbd">TBD · waiting confirmation</span></div>';
+      } else if (!state.late[c.n]) {
         win = '<div class="lwin-box">' + slider('Hold to reveal winner', c.n, 'reveal') + '</div>';
       } else if (c.noWinner) {
         win = '<span class="nowin">No overall video winner</span><div class="lwin-box"><button type="button" class="rbtn solid" data-act="rounds" data-n="' + c.n + '">See round winners</button>' +
@@ -163,8 +185,8 @@
       } else {
         win = '<div class="winpill">' + stack(c.winners) + '<span class="names">' + esc(winnerText(c.winners)) + '</span></div>';
       }
-      return '<article class="lcard">' + (state.late[c.n] ? minus('lhide', null, c.n) : '') + '<div class="lbody"><a class="lthumb" href="' + link + '" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="https://i.ytimg.com/vi/' + esc(c.id) + '/mqdefault.jpg" alt="" loading="lazy"></a>' +
-        '<div class="ltxt"><h3 class="ltitle">' + esc(c.title) + '</h3><div class="lmeta"><span class="d">' + esc(fmtDate(c.date)) + '</span><a class="wwatch" href="' + link + '" target="_blank" rel="noopener">Watch now!' + ytBadge() + '</a></div></div></div>' +
+      return '<article class="lcard">' + (state.late[c.n] ? minus('lhide', null, c.n) : '') + '<div class="lbody"><a class="lthumb" href="' + link + '" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="https://i.ytimg.com/vi/' + esc(c.id) + '/mqdefault.jpg" alt="" loading="lazy">' + durBadge(c.id) + '</a>' +
+        '<div class="ltxt"><h3 class="ltitle">' + esc(c.title) + '</h3><div class="lmeta"><span class="d">' + esc(fmtDate(c.date)) + (vinfo(c.id) && vinfo(c.id).views != null ? ' · ' + esc(viewsText(vinfo(c.id).views)) : '') + '</span><a class="wwatch" href="' + link + '" target="_blank" rel="noopener">Watch now!' + ytBadge() + '</a></div></div></div>' +
         '<div class="lwin">' + win + '</div></article>';
     }).join('');
     var dots = '';
@@ -209,6 +231,16 @@
     if (t) return t;
     return Date.parse(date + 'T00:00:00Z') + DAY;   // upload time unknown: hold up to 48 hours from midnight UTC of its date
   }
+  function vinfo(id) {
+    var vs = site && site.core && site.core.channel && site.core.channel.allVideos;
+    return (vs && vs.filter(function (x) { return x.id === id; })[0]) || null;
+  }
+  function viewsText(n) {
+    n = Number(n); if (!isFinite(n) || n < 0) return '';
+    var s = n >= 1e9 ? (n / 1e9).toFixed(1).replace(/\.0$/, '') + 'B' : n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(Math.round(n));
+    return s + (n === 1 ? ' view' : ' views');
+  }
+  function durBadge(id) { var t = lenText(id); return t ? '<span class="wdur">' + esc(t) + '</span>' : ''; }
   function lenText(id) {
     var vs = site && site.core && site.core.channel && site.core.channel.allVideos, v = vs && vs.filter(function (x) { return x.id === id; })[0];
     var sec = v && Number(v.duration);
@@ -282,7 +314,7 @@
     if (state.ask === 'upd') { closeAsk(); return; }
     state.ask = 'upd'; openAsk(btn);
   }
-  ['upd-d', 'upd-p'].forEach(function (id) { $(id).addEventListener('click', function () { toggleUpdAsk($(id)); }); });
+  ['upd-d', 'upd-p', 'upd-c'].forEach(function (id) { $(id).addEventListener('click', function () { var b = $(id); if (b.getAttribute('aria-disabled') === 'true') { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return; } toggleUpdAsk(b); }); });
 
   // ---------- render ----------
   function render() {
@@ -303,8 +335,8 @@
     }
     var held = W === WPREV && !!WPREV;
     if (held && n < 1) n = 1;
-    ['upd-d', 'upd-p'].forEach(function (id) {
-      var b = $(id); b.hidden = !held;
+    ['upd-d', 'upd-p', 'upd-c'].forEach(function (id) {
+      var b = $(id); if (id !== 'upd-c') b.hidden = !held;
       if (held && WFULL && WFULL.lastLogged) {
         var ll = WFULL.lastLogged, lv = WFULL.competitions.filter(function (c) { return c.id === ll.id; })[0];
         b.dataset.askTitle = 'Have you watched the latest video?';
@@ -317,6 +349,26 @@
         }
       }
     });
+    var pend = pendingVideos(), heldVid = held && WFULL && WFULL.lastLogged ? WFULL.lastLogged : null;
+    var items = [];
+    pend.forEach(function (v) { items.push({ id: v.id, title: v.title || 'New video', st: 'TBD · waiting confirmation', tbd: true }); });
+    if (heldVid) { var hv = WFULL.competitions.filter(function (c) { return c.id === heldVid.id; })[0]; items.push({ id: heldVid.id, title: hv ? hv.title : 'Latest video', st: 'Ready to update · avoid spoilers', tbd: false }); }
+    var card = $('upd-card'); card.hidden = !items.length;
+    if (items.length) {
+      $('upd-card-head').textContent = 'Scoreboard is ' + plural(items.length, 'video', 'videos') + ' behind · avoid spoilers';
+      $('upd-items').innerHTML = items.map(function (it) {
+        var u = esc(yt(it.id));
+        return '<div class="upd-item' + (it.tbd ? ' tbd' : '') + '"><a class="upd-card-th" href="' + u + '" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="https://i.ytimg.com/vi/' + esc(it.id) + '/mqdefault.jpg" alt="" width="128" height="72">' + durBadge(it.id) + '</a>' +
+          '<div class="upd-card-txt"><a class="upd-card-title" href="' + u + '" target="_blank" rel="noopener">' + esc(it.title) + '</a></div></div>';
+      }).join('');
+      var ub = $('upd-c'); ub.hidden = false;
+      var locked = !heldVid;
+      ub.classList.toggle('locked', locked); ub.setAttribute('aria-disabled', locked ? 'true' : 'false');
+      ub.innerHTML = locked ? '<svg class="lk" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>Update locked' : 'Update scoreboard';
+      ub.title = locked ? 'Waiting for the newest video to be confirmed and tallied' : '';
+    }
+    $('upd-c').hidden = !items.length;
+    n = items.length;
     ['behind-d', 'behind-p'].forEach(function (id) {
       var el = $(id); el.hidden = n <= 0;
       el.textContent = n > 0 ? 'Scoreboard is ' + plural(n, 'video', 'videos') + ' behind' : '';
@@ -350,10 +402,10 @@
     else if (a === 'gmore') { state.gAll = !state.gAll; if (!state.gAll && state.gOpen && W.guests[0].key !== state.gOpen) state.gOpen = null; }
     else if (a === 'lreveal') { setOne(state.late, n); state.rounds = null; }
     else if (a === 'late-all') {
-      var wins = latestComps();
+      var wins = realComps();
       if (el.dataset.mode === 'hide') { wins.forEach(function (c) { delete state.late[c.n]; }); state.rounds = null; } else { state.ask = 'late'; return openAsk(el); }
     }
-    else if (a === 'late-yes') { latestComps().forEach(function (c) { state.late[c.n] = true; }); state.ask = null; }
+    else if (a === 'late-yes') { realComps().forEach(function (c) { state.late[c.n] = true; }); state.ask = null; }
     else if (a === 'rounds') state.rounds = n;
     else if (a === 'rounds-x') state.rounds = null;
     else if (a === 'page') { state.page = +el.dataset.p; state.rounds = null; state.ask = null; }
@@ -506,7 +558,7 @@
           var n = liveCount(site, lj);
           $('live-count').hidden = n === 0; $('live-count-text').textContent = n ? n + ' LIVE NOW' : '';
         }
-        if (WFULL) { var changed = pickData(); renderTitle(); if (changed) render(); }
+        if (WFULL) { var changed = pickData(), sg = pendingVideos().map(function (v) { return v.id; }).join(','); renderTitle(); if (changed || sg !== pendSig) { pendSig = sg; render(); } }
       });
     });
   }
