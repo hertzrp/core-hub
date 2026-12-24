@@ -77,7 +77,7 @@
         return '<button type="button" class="wcard hid" data-act="mreveal" data-hold="1" data-key="' + esc(m.key) + '" data-n="' + w.n + '"><span class="hfill"></span><span class="wthumb">?</span><span class="wmain"><b>Win ' + (i + 1) + '</b><span>Video hidden</span></span><span class="wact"><span class="la-d">Reveal</span><span class="la-p">Hold to reveal</span></span></button>';
       }
       var sub = fmtDate(w.date) + ' · ' + (w.with.length ? 'With ' + w.with.map(dn).join(', ') : 'Solo win');
-      return '<div class="wcard"><a class="wthumb" href="' + yt(w.id) + '" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="https://i.ytimg.com/vi/' + esc(w.id) + '/mqdefault.jpg" alt="" loading="lazy"></a>' +
+      return '<div class="wcard">' + minus('mhide', m.key, w.n) + '<a class="wthumb" href="' + yt(w.id) + '" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="https://i.ytimg.com/vi/' + esc(w.id) + '/mqdefault.jpg" alt="" loading="lazy"></a>' +
         '<span class="wmain"><b>' + esc(w.title) + '</b><span>' + esc(sub) + '</span></span>' + stack(w.winners) +
         '<a class="wwatch" href="' + yt(w.id) + '" target="_blank" rel="noopener">Watch now!' + ytBadge() + '</a></div>';
     }).join('');
@@ -137,7 +137,7 @@
       if (!state.gRev[key]) return '<div class="gcard"><span class="gtxt"><b>' + label + '</b><span>Hidden</span></span><button type="button" class="pill-btn hpill" data-act="greveal" data-hold="1" data-key="' + esc(key) + '"><span class="hfill"></span><span class="la-d">Reveal</span><span class="la-p">Hold to reveal</span></button></div>';
       var head = c.kind === 'video' ? 'Video win' : c.label;
       var href = c.kind === 'video' ? yt(c.id) : yt(c.id, c.t);
-      return '<div class="gcard on"><span class="gtxt"><b>' + esc(head) + '</b><span>' + esc(c.title) + ' · ' + esc(fmtDate(c.date)) + '</span></span><a class="wwatch" href="' + esc(href) + '" target="_blank" rel="noopener">Watch now!' + ytBadge() + '</a></div>';
+      return '<div class="gcard on">' + minus('ghide', key) + '<span class="gtxt"><b>' + esc(head) + '</b><span>' + esc(c.title) + ' · ' + esc(fmtDate(c.date)) + '</span></span><a class="wwatch" href="' + esc(href) + '" target="_blank" rel="noopener">Watch now!' + ytBadge() + '</a></div>';
     }).join('') + '</div>';
   }
 
@@ -152,14 +152,14 @@
     var cards = list.map(function (c) {
       var link = yt(c.id), win;
       if (!state.late[c.n]) {
-        win = '<div class="lwin-box"><button type="button" class="rbtn dashed tap" data-act="lreveal" data-n="' + c.n + '">Reveal winner</button>' + slider('Hold to reveal winner', c.n, 'reveal') + '</div>';
+        win = '<div class="lwin-box">' + slider('Hold to reveal winner', c.n, 'reveal') + '</div>';
       } else if (c.noWinner) {
         win = '<span class="nowin">No overall video winner</span><div class="lwin-box"><button type="button" class="rbtn solid" data-act="rounds" data-n="' + c.n + '">See round winners</button>' +
           (state.rounds === c.n ? roundsPop(c) : '') + '</div>';
       } else {
         win = '<div class="winpill">' + stack(c.winners) + '<span class="names">' + esc(winnerText(c.winners)) + '</span></div>';
       }
-      return '<article class="lcard"><div class="lbody"><a class="lthumb" href="' + link + '" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="https://i.ytimg.com/vi/' + esc(c.id) + '/mqdefault.jpg" alt="" loading="lazy"></a>' +
+      return '<article class="lcard">' + (state.late[c.n] ? minus('lhide', null, c.n) : '') + '<div class="lbody"><a class="lthumb" href="' + link + '" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="https://i.ytimg.com/vi/' + esc(c.id) + '/mqdefault.jpg" alt="" loading="lazy"></a>' +
         '<div class="ltxt"><h3 class="ltitle">' + esc(c.title) + '</h3><div class="lmeta"><span class="d">' + esc(fmtDate(c.date)) + '</span><a class="wwatch" href="' + link + '" target="_blank" rel="noopener">Watch now!' + ytBadge() + '</a></div></div></div>' +
         '<div class="lwin">' + win + '</div></article>';
     }).join('');
@@ -171,6 +171,9 @@
       '<span class="pager-btns"><button type="button" class="pager-btn prev" data-act="newer" aria-label="Newer competitions"' + (state.page === 0 ? ' disabled' : '') + '><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>' +
       '<button type="button" class="pager-btn" data-act="older" aria-label="Older competitions"' + (state.page >= pages - 1 ? ' disabled' : '') + '><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></span></nav>';
     return '<section aria-label="Latest competitions">' + head + '<div class="lt-grid">' + cards + '</div>' + pager + '</section>';
+  }
+  function minus(act, key, n) {
+    return '<button type="button" class="minus" data-act="' + act + '"' + (key ? ' data-key="' + esc(key) + '"' : '') + (n != null ? ' data-n="' + n + '"' : '') + ' aria-label="Hide this video" title="Hide"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8"/></svg></button>';
   }
   function slider(label, n, kind) {
     return '<button type="button" class="holdbtn" data-kind="' + kind + '" data-n="' + n + '" aria-label="' + esc(label) + '"><span class="liq"></span><span class="lab">' + label + '</span></button>';
@@ -223,6 +226,9 @@
     if (a === 'member') { state.open = state.open === key ? null : key; state.ask = null; if (!MANY || true) { /* reveals persist per card */ } }
     else if (a === 'notes') state.notes = !state.notes;
     else if (a === 'mreveal') setOne(state.shown, key + ':' + n);
+    else if (a === 'mhide') delete state.shown[key + ':' + n];
+    else if (a === 'ghide') delete state.gRev[key];
+    else if (a === 'lhide') { delete state.late[n]; if (state.rounds === n) state.rounds = null; }
     else if (a === 'members-all') {
       var m = W.members.filter(function (x) { return x.key === key; })[0];
       if (el.dataset.mode === 'hide') m.wins.forEach(function (w) { delete state.shown[key + ':' + w.n]; });
@@ -277,7 +283,7 @@
     if (el && root.contains(el)) {
       if (el.disabled) return;
       if (el.dataset.act === 'member' && e.target.closest('a')) return;
-      if (el.dataset.hold && isPhone() && e.detail !== 0) return;
+      if (el.dataset.hold && e.detail !== 0) return;
       return act(el);
     }
     // click outside a popup closes it
@@ -308,7 +314,7 @@
     }
     document.addEventListener('pointerdown', function (e) {
       var el = e.target.closest && e.target.closest('[data-hold]');
-      if (!el || !root.contains(el) || !isPhone() || el.disabled) return;
+      if (!el || !root.contains(el) || el.disabled) return;
       var fill = el.querySelector('.hfill'); if (!fill) return;
       e.preventDefault();
       var c = { p: 0, holding: true, raf: null, last: performance.now() };
@@ -321,14 +327,14 @@
       cur = c; c.raf = requestAnimationFrame(c.tick);
     });
     ['pointerup', 'pointercancel'].forEach(function (n) { document.addEventListener(n, function () { stopCur(); }); });
-    document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('[data-hold]') && isPhone()) e.preventDefault(); });
+    document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('[data-hold]')) e.preventDefault(); });
   })();
   function bindSliders() {
     Array.prototype.forEach.call(root.querySelectorAll('.holdbtn'), function (btn) {
       var liq = btn.querySelector('.liq'), lab = btn.querySelector('.lab'), idle = lab.textContent;
       var p = 0, holding = false, raf = null, last = 0, fin = false;
       function paint() {
-        liq.style.transform = 'translateY(' + (100 - p * 100) + '%)';
+        liq.style.transform = 'translateY(calc(' + (100 - p * 100) + '% + ' + ((1 - p) * 12) + 'px))';
         btn.classList.toggle('full', p > 0.5);
       }
       function tick(t) {
