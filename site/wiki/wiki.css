@@ -503,3 +503,17 @@ button.gcard.hid .wact { flex: none; font-size: 12px; font-weight: 700; }
 .upd-ok { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: var(--ok-text); }
 .upd-ok svg { flex: none; }
 .undo-btn.link { color: var(--blue-text); border-color: var(--blue-text); background: var(--blue-bg); transform: scale(1.25) rotate(-90deg); }
+
+/* floating "See who's live" + chalk-wiped note */
+@property --cp { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+.back-btn { transition: border-color .2s, box-shadow .3s, background .3s; }
+/* the real button lives in a zero-height sticky rail; an invisible twin keeps its place in the title row */
+.back-rail { position: sticky; top: var(--rail-top, 0px); height: 0; z-index: 60; pointer-events: none; }
+.back-rail .back-btn { position: absolute; right: 0; top: var(--rail-y, 0px); pointer-events: auto; }
+.back-ghost { visibility: hidden; }
+.back-rail.pinned .back-btn { box-shadow: 0 10px 28px rgba(0, 0, 0, .2), 0 2px 6px rgba(0, 0, 0, .12); background: color-mix(in srgb, var(--surface) 86%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5); }
+.chalk-erase { animation: chalkErase .75s cubic-bezier(.4, 0, .6, 1) forwards; -webkit-mask-image: linear-gradient(90deg, transparent calc(var(--cp) - 16%), #000 var(--cp)); mask-image: linear-gradient(90deg, transparent calc(var(--cp) - 16%), #000 var(--cp)); }
+.chalk-write { animation: chalkWrite .95s cubic-bezier(.3, 0, .3, 1) forwards; -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--cp) - 16%), transparent var(--cp)); mask-image: linear-gradient(90deg, #000 calc(var(--cp) - 16%), transparent var(--cp)); }
+@keyframes chalkErase { from { --cp: 0%; filter: blur(0); } to { --cp: 116%; filter: blur(1.5px); } }
+@keyframes chalkWrite { from { --cp: 0%; filter: blur(1.5px); } to { --cp: 116%; filter: blur(0); } }
+@media (prefers-reduced-motion: reduce) { .chalk-erase { animation-duration: .01s; } .chalk-write { animation-duration: .01s; } }

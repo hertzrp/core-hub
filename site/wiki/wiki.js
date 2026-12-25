@@ -662,5 +662,40 @@
   }).catch(function () {
     root.innerHTML = '<p class="notice">Could not load the scoreboard. Please try again in a minute.</p>';
   });
+  // "See who's live" rides in a sticky rail, so the browser itself pins it at the top of the screen (no scripted hop).
+  // The red note is wiped like chalk as the title row leaves and rewritten when it comes back.
+  (function () {
+    var rail = $('back-rail'), ghost = document.querySelector('.back-ghost'), btn = $('back-btn');
+    if (!rail || !ghost || !btn) return;
+    var notes = [document.querySelector('.back-callout'), document.querySelector('.back-note-p')];
+    var erased = false, tick = false, pinTop = 12;
+    function layout() {
+      var keep = rail.style.position; rail.style.position = 'static';
+      var y = ghost.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+      rail.style.position = keep;
+      rail.style.setProperty('--rail-y', Math.round(y * 10) / 10 + 'px');
+      rail.style.setProperty('--rail-top', Math.round((pinTop - y) * 10) / 10 + 'px');
+    }
+    function chalk(erase) {
+      notes.forEach(function (n) {
+        if (!n) return;
+        n.classList.remove('chalk-erase', 'chalk-write'); void n.offsetWidth;
+        n.classList.add(erase ? 'chalk-erase' : 'chalk-write');
+      });
+    }
+    function check() {
+      tick = false;
+      var top = ghost.getBoundingClientRect().top;
+      rail.classList.toggle('pinned', top < pinTop - 0.5);
+      var want = top < 96;
+      if (want !== erased) { erased = want; chalk(erased); }
+    }
+    function onScroll() { if (!tick) { tick = true; requestAnimationFrame(check); } }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', function () { layout(); check(); });
+    if (window.ResizeObserver) new ResizeObserver(function () { layout(); check(); }).observe(document.querySelector('.w-title'));
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { layout(); check(); });
+    layout(); check();
+  })();
   setInterval(loadHeader, 60 * 1000);
 })();

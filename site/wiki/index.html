@@ -27,7 +27,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../styles.css?v=20261224e">
 <link rel="preload" href="../assets/wiki/sidemen-badge.png" as="image">
-<link rel="stylesheet" href="wiki.css?v=20261224zb">
+<link rel="stylesheet" href="wiki.css?v=20261224zf">
 <script>
   // Same saved or system theme as the main site, applied before first paint.
   (function () {
@@ -54,6 +54,13 @@
 
   <div class="banner" role="img" aria-label="Illustrated banner of the six CORE members"></div>
 
+  <div class="back-rail" id="back-rail">
+    <a class="back-btn" href="../" id="back-btn">
+        <svg class="back-logo" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" stroke-width="6"/><polygon points="50,3 53.5,43.9 90.7,26.5 57,50 90.7,73.5 53.5,56.1 50,97 46.5,56.1 9.3,73.5 43,50 9.3,26.5 46.5,43.9" fill="currentColor"/></svg>
+        <span class="back-text"><span class="back-main">See who's live</span><span class="back-note-p">&#8592; Main site</span></span>
+        <span class="livedot" aria-hidden="true"></span>
+      </a>
+  </div>
   <div class="w-title">
     <span class="w-vs" aria-hidden="true">VS</span>
     <div class="w-title-text">
@@ -61,11 +68,11 @@
       <p class="w-sub"><span class="w-sub-d" id="sub-d"></span><span class="w-sub-p" id="sub-p"></span><button type="button" class="undo-btn" id="undo-btn" aria-label="Undo update: show the scoreboard from before the latest video" title="Undo update: see the scoreboard from before the latest video" hidden><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 5v5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.6 10A8 8 0 1 1 5 15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></p>
     </div>
     <span class="w-back">
-      <a class="back-btn" href="../" id="back-btn">
+      <span class="back-btn back-ghost" aria-hidden="true">
         <svg class="back-logo" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" stroke-width="6"/><polygon points="50,3 53.5,43.9 90.7,26.5 57,50 90.7,73.5 53.5,56.1 50,97 46.5,56.1 9.3,73.5 43,50 9.3,26.5 46.5,43.9" fill="currentColor"/></svg>
         <span class="back-text"><span class="back-main">See who's live</span><span class="back-note-p">&#8592; Main site</span></span>
         <span class="livedot" aria-hidden="true"></span>
-      </a>
+      </span>
       <span class="back-callout" aria-hidden="true"><span class="back-callout-text">Back to main site</span><svg width="46" height="28" viewBox="0 0 46 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8C14 22 28 24 41 19"/><path d="M33 15.500L42 18.700L36 25.500"/></svg></span>
     </span>
   </div>
@@ -83,6 +90,6 @@
 
 <noscript><p class="noscript">This page needs JavaScript to show the scoreboard.</p></noscript>
 <script data-goatcounter="https://arecoreboys.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
-<script src="wiki.js?v=20261224zb" defer></script>
+<script src="wiki.js?v=20261224zf" defer></script>
 </body>
 </html>
