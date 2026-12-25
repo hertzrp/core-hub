@@ -517,3 +517,37 @@ button.gcard.hid .wact { flex: none; font-size: 12px; font-weight: 700; }
 @keyframes chalkErase { from { --cp: 0%; filter: blur(0); } to { --cp: 116%; filter: blur(1.5px); } }
 @keyframes chalkWrite { from { --cp: 0%; filter: blur(1.5px); } to { --cp: 116%; filter: blur(0); } }
 @media (prefers-reduced-motion: reduce) { .chalk-erase { animation-duration: .01s; } .chalk-write { animation-duration: .01s; } }
+
+/* ---- Season Reset (only used when wiki-data.json has seasonReset.enabled) ---- */
+.season-bar { display: flex; align-items: center; gap: 10px; margin: 0 4px 8px; }
+.season-pill { position: relative; width: 64px; height: 23px; padding: 0; border-radius: 6px; border: 1.5px solid #F5B301; background: transparent; color: var(--text); font: 800 12.5px 'Space Grotesk', system-ui, sans-serif; letter-spacing: .3px; line-height: 1; cursor: pointer; overflow: hidden; isolation: isolate; transition: transform .35s cubic-bezier(.3, 1.6, .5, 1), box-shadow .4s; -webkit-tap-highlight-color: transparent; }
+.season-pill:disabled { cursor: default; }
+.season-pill .sp-fill { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--lv, 1) * 100%); background: linear-gradient(180deg, #FFD24A, #F5B301 55%, #E09A00); z-index: -1; }
+.season-pill .sp-fill::before, .season-pill .sp-fill::after { content: ''; position: absolute; left: 0; top: -7px; width: 200%; height: 8px; background-repeat: repeat-x; background-size: 48px 8px; }
+.season-pill .sp-fill::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='8' viewBox='0 0 48 8'%3E%3Cpath d='M0 4 Q12 -1 24 4 T48 4 V8 H0Z' fill='%23FFD24A'/%3E%3C/svg%3E"); animation: srwave 1.6s linear infinite; }
+.season-pill .sp-fill::after { opacity: .55; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='8' viewBox='0 0 48 8'%3E%3Cpath d='M0 4 Q12 9 24 4 T48 4 V8 H0Z' fill='%23FFE08A'/%3E%3C/svg%3E"); animation: srwave 2.4s linear infinite reverse; }
+@keyframes srwave { to { transform: translateX(-48px); } }
+.season-pill .sp-t { position: relative; transition: color .25s; }
+.season-pill.full .sp-t { color: #2A1D00; }
+.season-pill.empty .sp-fill::before, .season-pill.empty .sp-fill::after { display: none; }
+.season-pill.empty:hover { background: rgba(245, 179, 1, .12); }
+.season-pill.pour { transform: rotate(-12deg); }
+.season-pill.pulse { transform: scale(1.07); box-shadow: 0 0 0 6px rgba(245, 179, 1, .22), 0 6px 24px rgba(245, 179, 1, .45); }
+.season-cap { color: var(--muted); font-size: 12.5px; line-height: 1; }
+.season-cap b { color: var(--text); }
+.season-empty { margin: 4px 4px 0; color: var(--muted); font-size: 14px; }
+.sr-cell { position: relative; }
+.sr-cloud { position: absolute; left: 50%; top: 50%; width: 74px; height: 50px; margin: -25px 0 0 -37px; border-radius: 50%; pointer-events: none; z-index: 3; opacity: 0; transform: scale(.6); background: radial-gradient(closest-side, rgba(255, 214, 80, .96), rgba(245, 179, 1, .88) 55%, rgba(245, 179, 1, 0)); filter: blur(5px); transition: opacity .12s linear, transform .5s ease-out; }
+.sr-cloud.fade { transition: opacity .55s ease-out, transform .55s ease-out; }
+.lb-row.sr-lift, .lb-row.sr-sink { position: relative; background: var(--surface); }
+.lb-row.sr-lift { z-index: 5; border-radius: 12px; box-shadow: 0 14px 34px rgba(0, 0, 0, .35), 0 0 0 1px rgba(245, 179, 1, .45); }
+.lb-row.sr-sink { z-index: 2; }
+.sr-crown { position: absolute; left: 0; top: 0; width: 34px; height: 34px; z-index: 30; pointer-events: none; will-change: transform; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .35)); }
+.sr-crown svg { display: block; width: 100%; height: 100%; }
+.sr-crown.hoverable { pointer-events: auto; cursor: help; }
+.sr-crown.glow { filter: drop-shadow(0 0 8px rgba(255, 210, 74, .95)) drop-shadow(0 2px 2px rgba(0, 0, 0, .35)); }
+.sr-tip { position: absolute; left: 0; top: 0; z-index: 40; padding: 7px 11px; border-radius: 9px; background: #18181B; color: #FFE08A; border: 1px solid #B8860B; font: 700 12.5px 'Space Grotesk', system-ui, sans-serif; white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(-4px); transition: opacity .18s, transform .18s; box-shadow: 0 8px 22px rgba(0, 0, 0, .35); }
+.sr-tip.on { opacity: 1; transform: none; }
+.sr-tip::before { content: ''; position: absolute; left: var(--ax, 50%); top: -5px; width: 8px; height: 8px; margin-left: -4px; background: #18181B; border-left: 1px solid #B8860B; border-top: 1px solid #B8860B; transform: rotate(45deg); }
+.sr-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 50; }
+@media (max-width: 720px) { .sr-crown { width: 28px; height: 28px; } .sr-cloud { width: 58px; height: 40px; margin: -20px 0 0 -29px; } }

@@ -23,7 +23,7 @@ const num = (v) => (typeof v === 'number' ? v : v == null || v === '' ? null : N
 const dateOf = (v) => (v && typeof v === 'object' && v.date ? v.date : typeof v === 'string' ? v.slice(0, 10) : null);
 const round4 = (x) => (x == null ? null : Math.round(x * 10000) / 10000);
 
-export function buildWiki({ sheets, config, channelVideos = null, nowIso = new Date().toISOString(), excludeN = null }) {
+export function buildWiki({ sheets, config, channelVideos = null, nowIso = new Date().toISOString(), excludeN = null, year = null }) {
   const report = { errors: [], warnings: [], notes: [] };
   const videos = table(sheets.Videos).map((r) => ({
     n: num(r['#']),
@@ -52,6 +52,15 @@ export function buildWiki({ sheets, config, channelVideos = null, nowIso = new D
 
   if (excludeN != null) {   // the same data without one video (used for the 24-hour hold-back copy)
     const keep = (r) => r.n !== excludeN;
+    videos.splice(0, videos.length, ...videos.filter(keep));
+    results.splice(0, results.length, ...results.filter(keep));
+    rounds.splice(0, rounds.length, ...rounds.filter(keep));
+    matchups.splice(0, matchups.length, ...matchups.filter(keep));
+    standingsTab.length = 0;
+  }
+  if (year != null) {   // one season only: videos uploaded in that calendar year (used for the yearly stats)
+    const keepN = new Set(videos.filter((v) => (v.date || '').slice(0, 4) === String(year)).map((v) => v.n));
+    const keep = (r) => keepN.has(r.n);
     videos.splice(0, videos.length, ...videos.filter(keep));
     results.splice(0, results.length, ...results.filter(keep));
     rounds.splice(0, rounds.length, ...rounds.filter(keep));
@@ -127,7 +136,7 @@ export function buildWiki({ sheets, config, channelVideos = null, nowIso = new D
     if (!known.has(t.player)) report.warnings.push(`${t.player} is on the Standings tab but not in config/wiki.json.`);
     else if (statusOf(t.player) !== t.status) report.warnings.push(`${t.player} is "${t.status}" on the sheet but listed as a ${statusOf(t.player).toLowerCase()} in config/wiki.json.`);
   }
-  if (excludeN == null) for (const p of Object.keys(stat)) if (!standingsTab.some((t) => t.player === p)) report.errors.push(`${p} has results but is missing from the Standings tab.`);
+  if (excludeN == null && year == null) for (const p of Object.keys(stat)) if (!standingsTab.some((t) => t.player === p)) report.errors.push(`${p} has results but is missing from the Standings tab.`);
   report.notes.push(`Standings check: ${standingsTab.length - mismatches} of ${standingsTab.length} players match the Standings tab exactly.`);
   if (unknownPeople.size) report.warnings.push(`New people without a photo or config entry: ${[...unknownPeople].join(', ')}. They show a "?" avatar until added to config/wiki.json.`);
 
@@ -198,7 +207,7 @@ export function buildWiki({ sheets, config, channelVideos = null, nowIso = new D
 
   // ---- how far behind the sheet is
   const last = [...videos].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.n - a.n))[0];
-  if (channelVideos) {
+  if (channelVideos && last) {
     const logged = new Set(videos.map((v) => v.id));
     const lastPub = channelVideos.find((c) => c.id === last.id)?.published;
     const missing = channelVideos.filter((c) => !logged.has(c.id));
@@ -212,16 +221,23 @@ export function buildWiki({ sheets, config, channelVideos = null, nowIso = new D
     schema: SCHEMA,
     generatedAt: nowIso,
     totals: { videos: videos.length, competitions: compVideos.length },
-    lastLogged: { n: last.n, id: last.id, date: last.date },
+    lastLogged: last ? { n: last.n, id: last.id, date: last.date } : null,
     loggedIds: videos.map((v) => v.id),
     youtube: config.youtube,
     page: config.page,
+    seasonReset: config.seasonReset || null,
     people,
     members,
     guests,
     competitions,
   };
-  report.notes.push(`${videos.length} videos logged, ${compVideos.length} competitions (${competitions.filter((c) => !c.noWinner).length} with a video winner, ${competitions.filter((c) => c.noWinner).length} without). Newest logged: #${last.n} (${last.date}).`);
+  if (year == null) {   // yearly stats for the members (the Season Reset pill reads these)
+    const years = new Set(videos.map((v) => (v.date || '').slice(0, 4)).filter(Boolean));
+    if (config.seasonReset?.current) years.add(String(config.seasonReset.current));
+    data.seasons = {}; data.seasonTotals = {};
+    for (const y of [...years].sort()) { const sub = buildWiki({ sheets, config, nowIso, excludeN, year: y }).data; data.seasons[y] = sub.members; data.seasonTotals[y] = sub.totals; }
+  }
+  report.notes.push(`${videos.length} videos logged, ${compVideos.length} competitions (${competitions.filter((c) => !c.noWinner).length} with a video winner, ${competitions.filter((c) => c.noWinner).length} without). Newest logged: ${last ? `#${last.n} (${last.date})` : "none"}.`);
   return { data, report };
 }
 

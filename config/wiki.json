@@ -1,31 +1,145 @@
 {
   "_note": "Settings for the CORE Boys Wiki page. The numbers all come from the competition tracker spreadsheet; this file only says who the people are and how a few labels are written.",
-  "page": { "url": "https://arecoreboys.live/wiki/", "newTag": true },
+  "page": {
+    "url": "https://arecoreboys.live/wiki/",
+    "newTag": true
+  },
   "youtube": {
     "channelUrl": "https://www.youtube.com/@createownruneverything",
     "subscribeUrl": "https://www.youtube.com/@createownruneverything?sub_confirmation=1"
   },
   "members": [
-    { "name": "Lacy",   "avatar": "assets/wiki/member-lacy.png" },
-    { "name": "Silky",  "avatar": "assets/wiki/member-silky.png" },
-    { "name": "Jason",  "avatar": "assets/wiki/member-jason.png" },
-    { "name": "Marlon", "avatar": "assets/wiki/member-marlon.png" },
-    { "name": "Ron",    "avatar": "assets/wiki/member-ron.png" },
-    { "name": "Adapt",  "avatar": "assets/wiki/member-adapt.png" }
+    {
+      "name": "Lacy",
+      "avatar": "assets/wiki/member-lacy.png"
+    },
+    {
+      "name": "Silky",
+      "avatar": "assets/wiki/member-silky.png"
+    },
+    {
+      "name": "Jason",
+      "avatar": "assets/wiki/member-jason.png"
+    },
+    {
+      "name": "Marlon",
+      "avatar": "assets/wiki/member-marlon.png"
+    },
+    {
+      "name": "Ron",
+      "avatar": "assets/wiki/member-ron.png"
+    },
+    {
+      "name": "Adapt",
+      "avatar": "assets/wiki/member-adapt.png"
+    }
   ],
   "guestOrder": [
-    { "name": "Kaysan", "avatar": "assets/wiki/guest-kaysan.jpg", "tags": ["regular"] },
-    { "name": "Simon",  "avatar": "assets/wiki/guest-simon.jpg",  "tags": ["sidemen"] },
-    { "name": "Josh",   "avatar": "assets/wiki/guest-josh.jpg",   "tags": ["sidemen"] },
-    { "name": "Tobi",   "avatar": "assets/wiki/guest-tobi.jpg",   "tags": ["sidemen"] },
-    { "name": "Vik",    "avatar": "assets/wiki/guest-vik.jpg",    "tags": ["sidemen"] },
-    { "name": "LAIYS",  "avatar": "assets/wiki/guest-laiys.jpg" },
-    { "name": "Harry",  "avatar": "assets/wiki/guest-harry.jpg",  "tags": ["sidemen"] },
-    { "name": "Ethan",  "avatar": "assets/wiki/guest-ethan.jpg",  "tags": ["sidemen"] },
-    { "name": "Rug",    "display": "FaZe Rug", "avatar": "assets/wiki/guest-faze-rug.jpg" }
+    {
+      "name": "Kaysan",
+      "avatar": "assets/wiki/guest-kaysan.jpg",
+      "tags": [
+        "regular"
+      ]
+    },
+    {
+      "name": "Simon",
+      "avatar": "assets/wiki/guest-simon.jpg",
+      "tags": [
+        "sidemen"
+      ]
+    },
+    {
+      "name": "Josh",
+      "avatar": "assets/wiki/guest-josh.jpg",
+      "tags": [
+        "sidemen"
+      ]
+    },
+    {
+      "name": "Tobi",
+      "avatar": "assets/wiki/guest-tobi.jpg",
+      "tags": [
+        "sidemen"
+      ]
+    },
+    {
+      "name": "Vik",
+      "avatar": "assets/wiki/guest-vik.jpg",
+      "tags": [
+        "sidemen"
+      ]
+    },
+    {
+      "name": "LAIYS",
+      "avatar": "assets/wiki/guest-laiys.jpg"
+    },
+    {
+      "name": "Harry",
+      "avatar": "assets/wiki/guest-harry.jpg",
+      "tags": [
+        "sidemen"
+      ]
+    },
+    {
+      "name": "Ethan",
+      "avatar": "assets/wiki/guest-ethan.jpg",
+      "tags": [
+        "sidemen"
+      ]
+    },
+    {
+      "name": "Rug",
+      "display": "FaZe Rug",
+      "avatar": "assets/wiki/guest-faze-rug.jpg"
+    }
   ],
   "unknownAvatar": "assets/wiki/unknown.svg",
-  "numberedGames": ["Among Us", "Mafia"],
-  "gameNames": { "Mafia": "IRL Mafia", "Slip-and-slide bracket": "Slip-and-slide" },
-  "sideRules": { "Among Us": "winning side from the Matchups tab", "Mafia": "Mafia game" }
+  "numberedGames": [
+    "Among Us",
+    "Mafia"
+  ],
+  "gameNames": {
+    "Mafia": "IRL Mafia",
+    "Slip-and-slide bracket": "Slip-and-slide"
+  },
+  "sideRules": {
+    "Among Us": "winning side from the Matchups tab",
+    "Mafia": "Mafia game"
+  },
+  "seasonReset": {
+    "_note": "Season Reset is hidden until enabled is true. current = the season the board opens on; heads = where each member's head sits on the banner image (1707 x 282) for the champion's crown.",
+    "enabled": false,
+    "current": 2027,
+    "banner": [
+      1707,
+      282
+    ],
+    "heads": {
+      "Marlon": [
+        505,
+        26
+      ],
+      "Lacy": [
+        635,
+        40
+      ],
+      "Jason": [
+        765,
+        28
+      ],
+      "Ron": [
+        880,
+        36
+      ],
+      "Silky": [
+        1027,
+        22
+      ],
+      "Adapt": [
+        1130,
+        30
+      ]
+    }
+  }
 }

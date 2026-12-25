@@ -125,3 +125,40 @@ test('held-back copy: same data without the newest video, no errors, Standings c
   const marlon = (d) => d.members.find((m) => m.display === 'Marlon').videoWins;
   assert.equal(marlon(prev), marlon(full) - 1);   // the newest video was a Marlon win
 });
+
+test('seasons: every member has yearly stats that add up to the all-time board', () => {
+  const sheets = readXlsx(new URL('./fixtures/tracker-2026-12-23.xlsx', import.meta.url).pathname);
+  const { data } = buildWiki({ sheets, config, nowIso: '2026-12-24T00:00:00Z' });
+  assert.deepEqual(Object.keys(data.seasons), ['2026', '2027']);       // 2027 comes from config.seasonReset.current
+  const all = Object.fromEntries(data.members.map((m) => [m.key, [m.videoWins, m.roundWins, m.roundsPlayed]]));
+  const y26 = Object.fromEntries(data.seasons['2026'].map((m) => [m.key, [m.videoWins, m.roundWins, m.roundsPlayed]]));
+  assert.deepEqual(y26, all);
+  const z = data.seasons['2027'];
+  assert.equal(z.length, 6);
+  assert.ok(z.every((m) => m.videoWins === 0 && m.roundWins === 0 && m.winRate == null && m.avgPlace == null && m.wins.length === 0));
+});
+
+test('seasons: videos uploaded in a new year only count toward that year', () => {
+  const sheets = readXlsx(new URL('./fixtures/tracker-2026-12-23.xlsx', import.meta.url).pathname);
+  const vids = table(sheets.Videos);
+  const base = buildWiki({ sheets, config, nowIso: '2026-12-24T00:00:00Z' }).data;
+  // re-date the newest competition video (#36) into 2027 by editing the raw sheet rows
+  const newest = base.competitions[0];
+  const sheets2 = readXlsx(new URL('./fixtures/tracker-2026-12-23.xlsx', import.meta.url).pathname);
+  const { data } = buildWiki({ sheets: redate(sheets2, newest.n, '2027-01-03'), config, nowIso: '2027-01-04T00:00:00Z', });
+  const y27 = Object.fromEntries(data.seasons['2027'].map((m) => [m.key, m.videoWins]));
+  const y26 = Object.fromEntries(data.seasons['2026'].map((m) => [m.key, m.videoWins]));
+  const total = Object.fromEntries(data.members.map((m) => [m.key, m.videoWins]));
+  for (const k of Object.keys(total)) assert.equal(y26[k] + y27[k], total[k], k);
+  const w = newest.winners.filter((n) => n in total);
+  for (const k of w) assert.equal(y27[k], 1, k + ' keeps the 2027 win');
+  assert.ok(data.seasons['2027'].every((m) => m.wins.every((c) => c.date.startsWith('2027'))));
+  assert.ok(data.seasons['2026'].every((m) => m.wins.every((c) => c.date.startsWith('2026'))));
+  void vids;
+});
+
+function redate(sheets, n, date) {
+  const row = sheets.Videos.find((r) => r.cells[0] === n);
+  row.cells[8] = { date };
+  return sheets;
+}
