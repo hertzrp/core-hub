@@ -113,6 +113,8 @@
     "enabled": true,
     "defaultView": "past",
     "champion": "Silky",
+    "crown": { "x": 1022, "y": 23, "w": 57, "rot": 0 },
+    "react": { "ron": { "x": 891, "y": 156 }, "drift": { "x": -16, "y": 34 }, "ronSays": "sigh" },
     "current": 2027,
     "banner": [
       1707,

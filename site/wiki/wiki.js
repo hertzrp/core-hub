@@ -48,9 +48,7 @@
 
   // ---------- leaderboard ----------
   function emptySeason() {
-    var po = {}; ((W.seasons && W.seasons[SR.past]) || []).forEach(function (m, i) { po[m.key] = i; });
-    if (SR.cfg && SR.cfg.champion) po[SR.cfg.champion] = -1;   // a fresh season starts in last season's order
-    var base = W.members.slice().sort(function (a, b) { return (po[a.key] == null ? 99 : po[a.key]) - (po[b.key] == null ? 99 : po[b.key]); });
+    var base = W.members.slice().sort(function (a, b) { return a.display.localeCompare(b.display); });   // a fresh season starts alphabetical: nobody is ahead
     return base.map(function (m, i) { return { key: m.key, name: m.name, display: m.display, rank: i + 1, videoWins: 0, roundWins: 0, roundsPlayed: 0, winRate: null, avgPlace: null, wins: [] }; });
   }
   function seasonMembersOf(year) {
@@ -690,7 +688,7 @@
   // ---------- Season Reset ----------
   // Hidden until wiki-data.json has seasonReset.enabled = true. The 2026 pill spills its liquid into the numbers and swaps
   // the board between seasons; the champion's crown flies between their head on the banner and their row.
-  var srCrown = null, srTip = null, srCv = null, srCtx = null, srP = [], srRaf = 0, srSlow = 2, srCslow = 3, srDpr = 1;
+  var srRb = null, srBub = null, srRt = [], crA = null, crB = null, crL = null, srCrown = null, srTip = null, srCv = null, srCtx = null, srP = [], srRaf = 0, srSlow = 2, srCslow = 3, srDpr = 1;
   var SR_GOLD = ['#FFD24A', '#F5B301', '#FFE08A', '#E09A00', '#FFC933'];
   function srCalm() { return document.documentElement.hasAttribute('data-reduce-motion') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
   function srChampion() { if (SR.cfg && SR.cfg.champion) return SR.cfg.champion; var a = W && W.seasons && W.seasons[SR.past]; return a && a.length ? a[0].key : null; }
@@ -703,14 +701,22 @@
     document.body.classList.add('sr-on');
     var yy = '\u2019' + SR.past.slice(2);
     srCrown = document.createElement('div'); srCrown.className = 'sr-crown'; srCrown.setAttribute('role', 'img');
-    srCrown.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="srcg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD84D"/><stop offset="1" stop-color="#E5A100"/></linearGradient></defs>' +
-      '<path d="M2.5 7.2L7.2 11.6L12 3.6L16.8 11.6L21.5 7.2L19.6 21H4.4Z" fill="url(#srcg)" stroke="#9A6E00" stroke-width="1.1" stroke-linejoin="round"/>' +
-      '<circle cx="2.5" cy="7" r="1.7" fill="#FFD84D" stroke="#9A6E00" stroke-width="1"/><circle cx="12" cy="3.4" r="1.7" fill="#FFD84D" stroke="#9A6E00" stroke-width="1"/><circle cx="21.5" cy="7" r="1.7" fill="#FFD84D" stroke="#9A6E00" stroke-width="1"/>' +
-      '<path d="M4.9 13V20.6H19.1V13Z" fill="#4A2F00" opacity=".9"/><path d="M4.8 13H19.2M4.7 20.6H19.3" stroke="#FFE08A" stroke-width=".45" opacity=".9"/>' +
-      '<g font-family="Space Grotesk,Inter,system-ui,sans-serif" font-weight="900" font-size="7.6" text-anchor="middle"><text x="12" y="19.1" fill="#FFF1B8">' + yy + '</text></g></svg>';
+    srCrown.innerHTML =
+      '<svg class="cr-a" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="#F5B301" stroke="#B8860B" stroke-width="1.2" stroke-linejoin="round"/><circle cx="3" cy="8" r="1.6" fill="#F5B301" stroke="#B8860B"/><circle cx="12" cy="5" r="1.6" fill="#F5B301" stroke="#B8860B"/><circle cx="21" cy="8" r="1.6" fill="#F5B301" stroke="#B8860B"/></svg>' +
+      '<svg class="cr-b" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20L3 7L8.5 12L12 3L15.5 12L21 7L20 20Z" fill="#FFD84D"/><path d="M12 3L15.5 12L21 7L20 20H12Z" fill="#D9980A"/><path d="M12 3L8.5 12L12 20Z" fill="#F0B820"/><path d="M4 20L3 7L8.5 12L12 3L15.5 12L21 7L20 20Z" fill="none" stroke="#8A6000" stroke-width=".6" stroke-linejoin="round"/><path d="M8.5 12L12 20L15.5 12" fill="none" stroke="#8A6000" stroke-width=".4"/><rect x="4" y="15.2" width="16" height="4.8" fill="#2E1D00"/><text x="12" y="19.2" font-size="4.6" font-weight="900" fill="#FFE9A0" text-anchor="middle" font-family="Space Grotesk,Inter,system-ui,sans-serif">' + yy + '</text></svg>' +
+      '<i class="cr-laser"></i>';
+    SR.form = 'a'; crA = srCrown.querySelector('.cr-a'); crB = srCrown.querySelector('.cr-b'); crL = srCrown.querySelector('.cr-laser'); srSetForm('a');
     srTip = document.createElement('div'); srTip.className = 'sr-tip'; srTip.setAttribute('role', 'tooltip'); srTip.textContent = SR.past + ' CORE Challenge Champion';
     srCv = document.createElement('canvas'); srCv.className = 'sr-fx'; srCv.setAttribute('aria-hidden', 'true');
     document.body.appendChild(srCrown); document.body.appendChild(srTip); document.body.appendChild(srCv);
+    if (cfg.react) {
+      var ban = document.querySelector('.banner');
+      srRb = document.createElement('div'); srRb.className = 'sr-rb'; srRb.setAttribute('aria-hidden', 'true'); srRb.style.backgroundImage = 'url(../assets/banner-react.jpg)'; if (ban) ban.appendChild(srRb);
+      srBub = document.createElement('div'); srBub.className = 'sr-bub'; srBub.setAttribute('aria-hidden', 'true');
+      var cl = '<circle cx="15" cy="26" r="11"/><circle cx="29" cy="17" r="13"/><circle cx="46" cy="21" r="12"/><circle cx="33" cy="29" r="11"/>';
+      srBub.innerHTML = '<svg viewBox="0 0 62 42"><g fill="#1B1B1F" stroke="#1B1B1F" stroke-width="5" stroke-linejoin="round">' + cl + '</g><g fill="#fff">' + cl + '</g><text x="31" y="29" text-anchor="middle" font-size="12" font-weight="700" fill="#1B1B1F" font-family="Space Grotesk,system-ui,sans-serif">' + (cfg.react.ronSays || 'sigh') + '</text></svg>';
+      document.body.appendChild(srBub);
+    }
     srCtx = srCv.getContext('2d'); srSize();
     srCrown.addEventListener('mouseenter', function () { srShowTip(true); });
     srCrown.addEventListener('mouseleave', function () { srShowTip(false); });
@@ -733,15 +739,19 @@
     var b = ban.getBoundingClientRect(), iw = SR.cfg.banner[0], ih = SR.cfg.banner[1], k = Math.max(b.width / iw, b.height / ih);
     var py = parseFloat(getComputedStyle(ban).backgroundPositionY); if (isNaN(py)) py = 50;
     var ox = (b.width - iw * k) / 2, oy = (b.height - ih * k) * py / 100;
+    var sp = SR.cfg.crown;   // hand-placed spot (banner-picture pixels): centre x, y, width and tilt
+    if (sp && champ === SR.cfg.champion) return { x: b.left + sx + ox + sp.x * k - cw / 2, y: b.top + sy + oy + sp.y * k - cw / 2, rot: sp.rot || 0, s: sp.w * k / cw };
     return { x: b.left + sx + ox + head[0] * k - cw / 2, y: b.top + sy + oy + head[1] * k - cw * 0.62, rot: -8 };
   }
-  function srPut(p, sc) { srCrown.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px) rotate(' + p.rot + 'deg) scale(' + (sc || 1) + ')'; }
+  function srPut(p, sc) { srCrown.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px) rotate(' + p.rot + 'deg) scale(' + ((sc || 1) * (p.s || 1)) + ')'; }
   function srPlace() {
     if (!SR.on || SR.busy || !srCrown) return;
     var champ = srChampion(), from = null;
     if (SR.champ && champ && champ !== SR.champ && SR.view === SR.cur && !srCalm()) from = srHome('head', SR.champ);   // someone new took the lead: the crown flies head to head
     SR.champ = champ || SR.champ;
     SR.crownAt = SR.view === SR.cur ? 'head' : 'row';
+    srLayoutReact();
+    if (!SR.flying && !SR.morphing) srSetForm(SR.crownAt === 'head' ? 'b' : 'a');
     var h = srHome(SR.crownAt); srCrown.style.visibility = h ? 'visible' : 'hidden';
     if (h && from && !SR.flying) { srPut(from); SR.flying = true; srFly('head', 700, from).then(function () { SR.flying = false; srPlace(); }); return; }
     if (h && !SR.flying) srPut(h);
@@ -752,12 +762,87 @@
     if (on && SR.crownAt === 'head' && !SR.busy) {
       var h = srHome('head'); if (!h) return; var tw = srTip.offsetWidth, cw = srCrown.offsetWidth || 34;
       var x = Math.max(window.scrollX + 6, Math.min(window.scrollX + document.documentElement.clientWidth - tw - 6, h.x + cw / 2 - tw / 2));
-      srTip.style.left = x + 'px'; srTip.style.top = (h.y + cw + 12) + 'px'; srTip.style.setProperty('--ax', (h.x + cw / 2 - x) + 'px');
+      srTip.style.left = x + 'px'; srTip.style.top = (h.y + cw * (1 + (h.s || 1)) / 2 + 12) + 'px'; srTip.style.setProperty('--ax', (h.x + cw / 2 - x) + 'px');
       srTip.classList.add('on');
     } else srTip.classList.remove('on');
   }
   function srEase(t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+  // Banner picture pixel -> page position.
+  function srMap(px, py) {
+    var ban = document.querySelector('.banner'); if (!ban) return null;
+    var b = ban.getBoundingClientRect(), iw = SR.cfg.banner[0], ih = SR.cfg.banner[1], k = Math.max(b.width / iw, b.height / ih);
+    var pyv = parseFloat(getComputedStyle(ban).backgroundPositionY); if (isNaN(pyv)) pyv = 50;
+    var ox = (b.width - iw * k) / 2, oy = (b.height - ih * k) * pyv / 100;
+    return { x: b.left + window.scrollX + ox + px * k, y: b.top + window.scrollY + oy + py * k, k: k };
+  }
+  function srLayoutReact() { /* the breath is placed when it starts, from the mouth spot in the config */ }
+  function srReactOff() { srRt.forEach(clearTimeout); srRt = []; if (srRb) { srRb.classList.remove('on'); srBub.getAnimations().forEach(function (a) { a.cancel(); }); document.querySelectorAll('.sr-puff').forEach(function (e) { e.remove(); }); } }
+  // Ron's sigh: little puffs of breath leave his mouth, then a cloud with "sigh" in it breathes out and drifts away.
+  function srSigh() {
+    var r = SR.cfg.react, m = srMap(r.ron.x, r.ron.y); if (!m) return;
+    var k = m.k, dx = (r.drift ? r.drift.x : -16) * k, dy = (r.drift ? r.drift.y : 34) * k, w = 62 * Math.max(.75, Math.min(1.3, k * 1.45));
+    for (var i = 0; i < 4; i++) (function (i) {
+      var d = document.createElement('i'); d.className = 'sr-puff'; var sz = (5 + i * 1.6) * Math.max(.8, k * 1.3);
+      d.style.cssText = 'left:' + m.x + 'px;top:' + m.y + 'px;width:' + sz + 'px;height:' + sz + 'px';
+      document.body.appendChild(d);
+      var an = d.animate([
+        { transform: 'translate(-50%,-50%) scale(.2)', opacity: 0 },
+        { transform: 'translate(calc(-50% + ' + dx * .15 + 'px),calc(-50% + ' + dy * .15 + 'px)) scale(1)', opacity: .95, offset: .25 },
+        { transform: 'translate(calc(-50% + ' + dx * .6 + 'px),calc(-50% + ' + dy * .55 + 'px)) scale(1.5)', opacity: .6, offset: .7 },
+        { transform: 'translate(calc(-50% + ' + dx * .8 + 'px),calc(-50% + ' + dy * .7 + 'px)) scale(1.9)', opacity: 0 }
+      ], { duration: 1500, delay: i * 190, easing: 'ease-out', fill: 'both' });
+      an.onfinish = function () { d.remove(); };
+    })(i);
+    srBub.style.left = m.x + 'px'; srBub.style.top = m.y + 'px'; srBub.style.width = w + 'px';
+    srBub.animate([
+      { transform: 'translate(-50%,-50%) scale(.15)', opacity: 0 },
+      { transform: 'translate(calc(-50% + ' + dx * .2 + 'px),calc(-50% + ' + dy * .25 + 'px)) scale(.8)', opacity: 1, offset: .22 },
+      { transform: 'translate(calc(-50% + ' + dx * .45 + 'px),calc(-50% + ' + dy * .5 + 'px)) scale(1.0)', opacity: 1, offset: .4 },
+      { transform: 'translate(calc(-50% + ' + dx * .65 + 'px),calc(-50% + ' + dy * .68 + 'px)) scale(.92)', opacity: 1, offset: .58 },
+      { transform: 'translate(calc(-50% + ' + dx * .85 + 'px),calc(-50% + ' + dy * .85 + 'px)) scale(1.04)', opacity: .9, offset: .8 },
+      { transform: 'translate(calc(-50% + ' + dx + 'px),calc(-50% + ' + dy + 'px)) scale(1.1)', opacity: 0 }
+    ], { duration: 3300, delay: 500, easing: 'ease-in-out', fill: 'both' });
+  }
+  // When the crown lands on the champion, the banner swaps to the reaction picture (Lacy crying, Ron tired, Adapt looking up at the crown), then goes back to normal.
+  function srReact() {
+    if (!srRb || srCalm()) return; srReactOff();
+    srRb.classList.add('on');
+    srRt.push(setTimeout(srSigh, 1700));
+    srRt.push(setTimeout(function () { srRb.classList.remove('on'); }, 5800));
+  }
+  function srSetForm(f) {
+    SR.form = f; crL.style.display = 'none';
+    crA.style.clipPath = crB.style.clipPath = 'none'; crA.style.opacity = f === 'a' ? 1 : 0; crB.style.opacity = f === 'b' ? 1 : 0;
+  }
+  // The laser: a bright scan line sweeps down the crown, burning the old design into the new one.
+  function srMorph(f) {
+    if (SR.form === f || srCalm()) { srSetForm(f); return Promise.resolve(); }
+    return new Promise(function (res) {
+      var src = f === 'b' ? crA : crB, dst = f === 'b' ? crB : crA, t0 = performance.now(), dur = 1700, last = 0;
+      SR.morphing = true; src.style.opacity = dst.style.opacity = 1; crL.style.display = 'block'; srCrown.classList.add('glow'); srShowTip(false);
+      (function fr(now) {
+        var t = Math.min(1, (now - t0) / dur), e = srEase(t), top = e * 100;
+        dst.style.clipPath = 'inset(0 0 ' + (100 - top) + '% 0)'; src.style.clipPath = 'inset(' + top + '% 0 0 0)'; crL.style.top = top + '%';
+        if (now - last > 55 && t < 1) { last = now; srSpark(top / 100); }
+        if (t < 1) return requestAnimationFrame(fr);
+        SR.morphing = false; srSetForm(f); srCrown.animate([{ filter: 'brightness(2.2)' }, { filter: 'brightness(1)' }], { duration: 420, easing: 'ease-out' });
+        setTimeout(function () { srCrown.classList.remove('glow'); }, 450); res();
+      })(t0);
+    });
+  }
+  function srSpark(frac) {
+    var r = srCrown.getBoundingClientRect(), d = document.createElement('i'); d.className = 'cr-spark';
+    var x = r.left + window.scrollX + r.width * srRand(.05, .95), y = r.top + window.scrollY + r.height * frac;
+    d.style.left = x + 'px'; d.style.top = y + 'px'; document.body.appendChild(d);
+    var dx = srRand(-26, 26), dy = srRand(-6, 22);
+    var an = d.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(.2)', opacity: 0 }], { duration: srRand(420, 760), easing: 'ease-out' });
+    an.onfinish = function () { d.remove(); };
+  }
   function srFly(to, ms, fromPt) {
+    if (to === 'row') { srReactOff(); return srMorph('a').then(function () { return srFly0(to, ms, fromPt); }); }
+    return srFly0(to, ms, fromPt).then(function () { if (SR.form !== 'b') srReact(); return srMorph('b'); });
+  }
+  function srFly0(to, ms, fromPt) {
     return new Promise(function (res) {
       var a = fromPt || srHome(SR.crownAt), t0 = performance.now(), dur = ms * srCslow;
       if (!a || !srHome(to)) { SR.crownAt = to; return res(); }
@@ -765,7 +850,7 @@
       srCrown.classList.add('glow'); srShowTip(false);
       (function f(now) {
         var t = Math.min(1, (now - t0) / dur), e = srEase(t), b = srHome(to) || a;
-        srPut({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e - Math.sin(Math.PI * e) * lift, rot: a.rot + (b.rot - a.rot) * e + turns * e }, 1 + Math.sin(Math.PI * e) * .55);
+        srPut({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e - Math.sin(Math.PI * e) * lift, rot: a.rot + (b.rot - a.rot) * e + turns * e, s: (a.s || 1) + ((b.s || 1) - (a.s || 1)) * e }, 1 + Math.sin(Math.PI * e) * .55);
         if (t < 1) return requestAnimationFrame(f);
         SR.crownAt = to; srPut(b, 1);
         srCrown.animate([{ transform: srCrown.style.transform + ' scale(1.35)' }, { transform: srCrown.style.transform + ' scale(.92)' }, { transform: srCrown.style.transform }], { duration: 380, easing: 'ease-out' });
@@ -802,6 +887,7 @@
     if (alive) srRaf = requestAnimationFrame(srFrame); else { srRaf = 0; srCtx.clearRect(0, 0, innerWidth, innerHeight); }
   }
   function srKick() { if (!srRaf) srRaf = requestAnimationFrame(srFrame); }
+  function srBeat(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }   // a real-time pause (not slowed like the particles)
   function srSleep(ms) { return new Promise(function (r) { setTimeout(r, ms * srSlow); }); }
   function srWaitP() { return new Promise(function (r) { (function chk() { if (srP.length) setTimeout(chk, 50); else r(); })(); }); }
   // --- the board, edited in place while the animation runs (one final render() makes it official)
@@ -828,22 +914,31 @@
       if (av) av.className = 'av' + (top ? ' ring-' + m.rank : '');
     });
   }
+  // The rows reorder as a cascade: a beat after the numbers settle, each row that has to move lifts and glides to its place, top to bottom, one after another.
   function srReorder(ms, ms0) {
     return new Promise(function (res) {
       var lb = root.querySelector('.lb'), ref = lb && lb.querySelector('.lb-notes-wrap'); if (!lb || !ref) return res();
       var rows = {}; Array.prototype.forEach.call(lb.querySelectorAll('.lb-row'), function (r) { rows[r.dataset.key] = r; });
       var firsts = {}; Object.keys(rows).forEach(function (k) { firsts[k] = rows[k].getBoundingClientRect().top; });
       ms.forEach(function (m) { if (rows[m.key]) lb.insertBefore(rows[m.key], ref); });
-      var dur = (ms0 || 900) * srSlow, moved = [];
-      Object.keys(rows).forEach(function (k) {
-        var r = rows[k], d = firsts[k] - r.getBoundingClientRect().top; if (!d) return;
-        r.style.transition = 'none'; r.style.transform = 'translateY(' + d + 'px)' + (d > 0 ? ' scale(1.012)' : ''); r.classList.add(d > 0 ? 'sr-lift' : 'sr-sink'); moved.push(r);
+      var dur = 1250, stag = 360, moved = [];
+      ms.forEach(function (m) {
+        var r = rows[m.key]; if (!r) return;
+        var d = firsts[m.key] - r.getBoundingClientRect().top; if (!d) return;
+        r.style.transition = 'none'; r.style.transform = 'translateY(' + d + 'px)'; r.style.position = 'relative'; moved.push(r);
       });
       if (!moved.length) { srSyncRanks(ms); return res(); }
       void lb.offsetWidth;
-      moved.forEach(function (r) { r.style.transition = 'transform ' + dur + 'ms cubic-bezier(.3,.75,.25,1), box-shadow ' + dur + 'ms'; r.style.transform = ''; });
-      setTimeout(function () { srSyncRanks(ms); }, dur * .5);
-      setTimeout(function () { moved.forEach(function (r) { r.style.transition = ''; r.style.transform = ''; r.classList.remove('sr-lift', 'sr-sink'); }); res(); }, dur + 40);
+      moved.forEach(function (r, i) {
+        var delay = i * stag;
+        r.style.transition = 'transform ' + dur + 'ms cubic-bezier(.65,0,.35,1) ' + delay + 'ms, box-shadow ' + dur + 'ms ' + delay + 'ms';
+        r.style.transform = '';
+        setTimeout(function () { r.style.zIndex = 6; r.classList.add('sr-up'); }, delay);
+        setTimeout(function () { r.classList.remove('sr-up'); r.style.zIndex = ''; }, delay + dur);
+      });
+      var total = dur + (moved.length - 1) * stag;
+      setTimeout(function () { srSyncRanks(ms); }, total * .5);
+      setTimeout(function () { moved.forEach(function (r) { r.style.transition = ''; r.style.transform = ''; r.style.position = ''; r.classList.remove('sr-up'); }); res(); }, total + 60);
     });
   }
   function srLevel(pill, v) { pill.style.setProperty('--lv', Math.max(0, Math.min(1, v))); pill.classList.toggle('full', v > .5); pill.classList.toggle('empty', v <= .02); }
@@ -865,7 +960,7 @@
     cap.innerHTML = capHtml(target);
     pill.setAttribute('aria-pressed', String(toPast));
     function swap(c) { srSetCell(c.row, c, c.m, lead); }
-    var crownDone;
+    var crownDone, reorderDone = null;
     if (toPast) {
       pill.classList.add('pour'); await srSleep(200);
       var emitted = 0, finished = 0, crownSent = false, now0 = performance.now(), pr = pill.getBoundingClientRect();
@@ -880,17 +975,19 @@
               c.arrived++; var f = c.arrived / PER; finished++;
               if (!c.swapped) { c.cloud.style.opacity = Math.min(1, f * 1.15); c.cloud.style.transform = 'scale(' + (.7 + .5 * f) + ')'; }
               if (f >= .78 && !c.swapped) { c.swapped = true; swap(c); setTimeout(function () { c.cloud.classList.add('fade'); c.cloud.style.opacity = 0; c.cloud.style.transform = 'scale(1.5)'; }, 140 * srSlow); }
-              if (!crownSent && finished > total * .9) { crownSent = true; srReorder(ms, 900); crownDone = srFly('row', 1000); }
             } });
         })();
       });
       srKick(); await srSleep(650); pill.classList.remove('pour');
       await srWaitP(); await srSleep(250);
-      if (crownDone) await crownDone; await srSleep(450);
+      cells.forEach(function (c) { if (!c.swapped) { c.swapped = true; swap(c); c.cloud.classList.add('fade'); c.cloud.style.opacity = 0; } });   // every number has changed
+      await srBeat(1600);                                                                                                                      // a beat to take it in, then the rows move
+      reorderDone = srReorder(ms); crownDone = srFly('row', 1000);
+      await Promise.all([reorderDone, crownDone]); await srSleep(450);
     } else {
       cells.forEach(function (c, i) { setTimeout(function () { c.cloud.style.opacity = 1; c.cloud.style.transform = 'scale(1.1)'; }, (i % 6) * 40 * srSlow + 20); });
       crownDone = srFly('head', 1000); await srSleep(420);
-      cells.forEach(swap); srReorder(ms, 800);
+      cells.forEach(swap); reorderDone = srBeat(1600).then(function () { return srReorder(ms); });
       var back = 0, left = 0, now1 = performance.now();
       cells.forEach(function (c) { c.left = PER;
         for (var n = 0; n < PER; n++) (function () {
@@ -902,7 +999,7 @@
             end: function () { back++; srLevel(pill, back / total); } });
         })();
       });
-      srKick(); await srWaitP(); await crownDone; srLevel(pill, 1);
+      srKick(); await srWaitP(); await crownDone; await reorderDone; srLevel(pill, 1);
       pill.classList.add('pulse'); await srSleep(260); pill.classList.remove('pulse');
     }
     SR.view = target; SR.busy = false; SR.crownAt = toPast ? 'row' : 'head';
