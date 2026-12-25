@@ -174,7 +174,7 @@
   function latestComps() {
     var base = WFULL ? WFULL.competitions : W.competitions;
     if (SR.on) base = base.filter(function (c) { return String(c.date || '').slice(0, 4) === SR.view; });
-    var pend = (SR.on && SR.view !== SR.cur ? [] : pendingVideos()).map(function (v) {
+    var pend = pendingVideos().filter(function (v) { return !SR.on || String(new Date(v.published).getFullYear()) === SR.view; }).map(function (v) {
       var d = new Date(v.published);
       return { n: 'p-' + v.id, id: v.id, title: v.title || 'New video', date: d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()), pending: true };
     });
@@ -686,7 +686,7 @@
     if (!cfg || !cfg.enabled || !WFULL.seasons || SR.on) return;
     var cur = String(cfg.current), years = Object.keys(WFULL.seasons).filter(function (y) { return y < cur; }).sort();
     if (!years.length) return;                       // no finished season to look back on yet
-    SR.on = true; SR.champ = null; SR.cfg = cfg; SR.cur = cur; SR.past = years[years.length - 1]; SR.view = cur; SR.crownAt = 'head';
+    SR.on = true; SR.champ = null; SR.cfg = cfg; SR.cur = cur; SR.past = years[years.length - 1]; SR.view = (cfg.defaultView === 'past') ? SR.past : cur; SR.crownAt = SR.view === cur ? 'head' : 'row';
     document.body.classList.add('sr-on');
     var yy = '\u2019' + SR.past.slice(2);
     srCrown = document.createElement('div'); srCrown.className = 'sr-crown'; srCrown.setAttribute('role', 'img');
