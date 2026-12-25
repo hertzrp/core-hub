@@ -162,3 +162,15 @@ function redate(sheets, n, date) {
   row.cells[8] = { date };
   return sheets;
 }
+
+test('hold-back: a non-competition upload is never the held video', () => {
+  const sheets = readXlsx(new URL('./fixtures/tracker-2026-12-23.xlsx', import.meta.url).pathname);
+  const base = buildWiki({ sheets, config, nowIso: '2026-12-24T00:00:00Z' }).data;
+  const newest = base.lastLogged;
+  const sheets2 = readXlsx(new URL('./fixtures/tracker-2026-12-23.xlsx', import.meta.url).pathname);
+  sheets2.Videos.push({ ...sheets2.Videos.find((r) => r.cells[0] === newest.n), cells: sheets2.Videos.find((r) => r.cells[0] === newest.n).cells.map((c, i) => i === 0 ? newest.n + 1 : i === 2 ? 'No' : i === 8 ? { date: '2026-12-25' } : i === 5 ? null : c) });
+  const { data } = buildWiki({ sheets: sheets2, config, nowIso: '2026-12-25T00:00:00Z' });
+  assert.equal(data.lastLogged.n, newest.n + 1);               // the gift opening is the newest video logged
+  assert.equal(data.lastCompetition.n, newest.n);              // but the newest competition is still the one on hold
+  assert.equal(data.competitions.some((c) => c.n === newest.n + 1), false);
+});

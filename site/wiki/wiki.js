@@ -267,11 +267,13 @@
     return (h ? h + ':' + (m < 10 ? '0' : '') + m : m) + ':' + (s < 10 ? '0' : '') + s;
   }
   function isHeld() {
-    if (!WFULL || !WPREV || !WPREV.heldBack || !WFULL.lastLogged) return false;
-    var id = WFULL.lastLogged.id;
+    if (!WFULL || !WPREV || !WPREV.heldBack || !heldRef()) return false;
+    var id = heldRef().id;
     if (WPREV.heldBack.id !== id || state.updated === id || updFlag(id)) return false;
-    return Date.now() - publishedMs(id, WFULL.lastLogged.date) < DAY;
+    return Date.now() - publishedMs(id, heldRef().date) < DAY;
   }
+  // The video the 24-hour hold applies to: the newest competition (a non-competition upload is never held).
+  function heldRef() { return WFULL && (WFULL.lastCompetition || WFULL.lastLogged); }
   function pickData() {
     var next = isHeld() ? WPREV : WFULL;
     if (next === W) return false;
@@ -327,15 +329,15 @@
   }
   // Undo is only offered inside the 24-hour window; after that the updated board is simply the board.
   function canUndo() {
-    if (!WFULL || !WPREV || !WPREV.heldBack || !WFULL.lastLogged) return false;
-    var id = WFULL.lastLogged.id;
+    if (!WFULL || !WPREV || !WPREV.heldBack || !heldRef()) return false;
+    var id = heldRef().id;
     if (WPREV.heldBack.id !== id || W !== WFULL) return false;
     if (!(state.updated === id || updFlag(id))) return false;
-    return Date.now() - publishedMs(id, WFULL.lastLogged.date) < DAY;
+    return Date.now() - publishedMs(id, heldRef().date) < DAY;
   }
   function undoUpdate() {
     if (!canUndo()) return;
-    var id = WFULL.lastLogged.id, before = boardSnapshot(), oldKing = kingKey();
+    var id = heldRef().id, before = boardSnapshot(), oldKing = kingKey();
     var calm1 = document.documentElement.hasAttribute('data-reduce-motion') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
     var arrowRect = $('undo-btn').getBoundingClientRect();
     state.updated = null; clearUpdFlag(id);
@@ -389,7 +391,7 @@
   }
   function updateNow() {
     if (!WFULL || W === WFULL) return;
-    var id = WFULL.lastLogged.id, before = boardSnapshot();
+    var id = heldRef().id, before = boardSnapshot();
     var cardEl = $('upd-card'), calm0 = document.documentElement.hasAttribute('data-reduce-motion') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
     var ghost = !cardEl.hidden && !calm0 ? cardEl.cloneNode(true) : null;
     var oldKing = (root.querySelector('.crown') || {}).closest ? (root.querySelector('.crown').closest('.lb-row') || {}).dataset : null; oldKing = oldKing && oldKing.key;
@@ -431,8 +433,8 @@
     if (held && n < 1) n = 1;
     ['upd-d', 'upd-p', 'upd-c'].forEach(function (id) {
       var b = $(id); if (id !== 'upd-c') b.hidden = !held;
-      if (held && WFULL && WFULL.lastLogged) {
-        var ll = WFULL.lastLogged, lv = WFULL.competitions.filter(function (c) { return c.id === ll.id; })[0];
+      if (held && WFULL && heldRef()) {
+        var ll = heldRef(), lv = WFULL.competitions.filter(function (c) { return c.id === ll.id; })[0];
         b.dataset.askTitle = 'Have you watched the latest video?';
         b.dataset.askNote = 'Avoid spoilers';
         {
@@ -443,7 +445,7 @@
         }
       }
     });
-    var pend = pendingVideos(), heldVid = held && WFULL && WFULL.lastLogged ? WFULL.lastLogged : null;
+    var pend = pendingVideos(), heldVid = held && WFULL && heldRef() ? heldRef() : null;
     var items = [];
     pend.forEach(function (v) { items.push({ id: v.id, title: v.title || 'New video', st: 'TBD · waiting confirmation', tbd: true }); });
     if (heldVid) { var hv = WFULL.competitions.filter(function (c) { return c.id === heldVid.id; })[0]; items.push({ id: heldVid.id, title: hv ? hv.title : 'Latest video', st: 'Ready to update · avoid spoilers', tbd: false }); }

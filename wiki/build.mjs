@@ -207,6 +207,7 @@ export function buildWiki({ sheets, config, channelVideos = null, nowIso = new D
 
   // ---- how far behind the sheet is
   const last = [...videos].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.n - a.n))[0];
+  const lastComp = [...videos].filter((v) => v.competition).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.n - a.n))[0];
   if (channelVideos && last) {
     const logged = new Set(videos.map((v) => v.id));
     const lastPub = channelVideos.find((c) => c.id === last.id)?.published;
@@ -222,6 +223,7 @@ export function buildWiki({ sheets, config, channelVideos = null, nowIso = new D
     generatedAt: nowIso,
     totals: { videos: videos.length, competitions: compVideos.length },
     lastLogged: last ? { n: last.n, id: last.id, date: last.date } : null,
+    lastCompetition: lastComp ? { n: lastComp.n, id: lastComp.id, date: lastComp.date } : null,   // the newest competition: this is the video the 24-hour hold applies to
     loggedIds: videos.map((v) => v.id),
     youtube: config.youtube,
     page: config.page,
@@ -270,7 +272,7 @@ function main(argv) {
   writeFileSync(out, JSON.stringify(data) + '\n');
   console.log(`\nWrote ${out}`);
   // The same data without the newest video: the site shows this for the video's first 24 hours.
-  const latest = data.lastLogged;
+  const latest = data.lastCompetition;   // non-competition uploads (like a gift opening) are never held back
   if (latest) {
     const prev = buildWiki({ sheets: readXlsx(file), config, channelVideos, excludeN: latest.n }).data;
     prev.heldBack = { n: latest.n, id: latest.id, date: latest.date };
