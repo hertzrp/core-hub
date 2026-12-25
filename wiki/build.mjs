@@ -273,7 +273,12 @@ function main(argv) {
   console.log(`\nWrote ${out}`);
   // The same data without the newest video: the site shows this for the video's first 24 hours.
   const latest = data.lastCompetition;   // non-competition uploads (like a gift opening) are never held back
-  if (latest) {
+  const exempt = (config.holdExempt || []).includes(latest?.n);   // a video listed in config holdExempt is shown at once, no 24-hour hold
+  if (latest && exempt) {
+    const prevOut = out.replace(/wiki-data\.json$/, 'wiki-data-prev.json');
+    writeFileSync(prevOut, JSON.stringify(data) + '\n');
+    console.log(`Wrote ${prevOut} (video #${latest.n} is exempt from the hold: same as the full data)`);
+  } else if (latest) {
     const prev = buildWiki({ sheets: readXlsx(file), config, channelVideos, excludeN: latest.n }).data;
     prev.heldBack = { n: latest.n, id: latest.id, date: latest.date };
     const prevOut = out.replace(/wiki-data\.json$/, 'wiki-data-prev.json');

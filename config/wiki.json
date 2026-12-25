@@ -107,10 +107,12 @@
     "Among Us": "winning side from the Matchups tab",
     "Mafia": "Mafia game"
   },
+  "holdExempt": [37],
   "seasonReset": {
     "_note": "Season Reset is hidden until enabled is true. defaultView \"past\" opens on the finished season (pill empty); remove it to open on the new season (pill full). current = the season the board opens on; heads = where each member's head sits on the banner image (1707 x 282) for the champion's crown.",
     "enabled": true,
     "defaultView": "past",
+    "champion": "Silky",
     "current": 2027,
     "banner": [
       1707,

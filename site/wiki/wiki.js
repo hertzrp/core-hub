@@ -48,18 +48,30 @@
 
   // ---------- leaderboard ----------
   function emptySeason() {
-    return W.members.map(function (m, i) { return { key: m.key, name: m.name, display: m.display, rank: i + 1, videoWins: 0, roundWins: 0, roundsPlayed: 0, winRate: null, avgPlace: null, wins: [] }; });
+    var po = {}; ((W.seasons && W.seasons[SR.past]) || []).forEach(function (m, i) { po[m.key] = i; });
+    if (SR.cfg && SR.cfg.champion) po[SR.cfg.champion] = -1;   // a fresh season starts in last season's order
+    var base = W.members.slice().sort(function (a, b) { return (po[a.key] == null ? 99 : po[a.key]) - (po[b.key] == null ? 99 : po[b.key]); });
+    return base.map(function (m, i) { return { key: m.key, name: m.name, display: m.display, rank: i + 1, videoWins: 0, roundWins: 0, roundsPlayed: 0, winRate: null, avgPlace: null, wins: [] }; });
   }
-  function seasonMembersOf(year) { return SR.on ? ((W.seasons && W.seasons[year]) || emptySeason()) : W.members; }
+  function seasonMembersOf(year) {
+    if (!SR.on) return W.members;
+    var ms = W.seasons && W.seasons[year];
+    return (!ms || (year === SR.cur && !ms.some(function (m) { return m.roundsPlayed > 0; }))) ? emptySeason() : ms;   // a season nobody has played yet opens in last season's order
+  }
   function curMembers() { return seasonMembersOf(SR.view); }
   function seasonLive(ms) { return !SR.on || ms.some(function (m) { return m.roundsPlayed > 0; }); }
   function avgText(m) { return m.roundsPlayed ? one(m.avgPlace) : (SR.on ? '0' : one(m.avgPlace)); }
   function subText(m) { return plural(m.roundWins, 'round win', 'round wins') + ' · ' + pct(m.winRate) + ' · avg ' + avgText(m); }
+  function capHtml(view) {
+    if (view === SR.cur) return 'Showing <b>' + view + '</b> · tap the pill to see ' + SR.past;
+    var ch = SR.cfg && SR.cfg.champion, m = ch && W.members.filter(function (x) { return x.key === ch; })[0];
+    return 'Showing <b>' + view + '</b> · ' + (m ? 'we will reset stats for ' + SR.cur + ' and ' + esc(m.display) + ' will keep his crown for ' + view + '.' : 'tap the pill to go back');
+  }
   function seasonBar() {
     if (!SR.on) return '';
     var cur = SR.view === SR.cur;
     return '<div class="season-bar"><button type="button" class="season-pill ' + (cur ? 'full' : 'empty') + '" id="season-pill" data-act="season" aria-pressed="' + (!cur) + '" aria-label="' + (cur ? 'Show the ' + SR.past + ' scoreboard' : 'Back to the ' + SR.cur + ' scoreboard') + '" style="--lv:' + (cur ? 1 : 0) + '"><span class="sp-fill"></span><span class="sp-t">' + SR.past + '</span></button>' +
-      '<span class="season-cap">Showing <b>' + SR.view + '</b> · tap the pill to ' + (cur ? 'see ' + SR.past : 'go back') + '</span></div>';
+      '<span class="season-cap">' + capHtml(SR.view) + '</span></div>';
   }
   function renderMembers() {
     var ms = curMembers(), lead = ms[0].videoWins || 1, live = seasonLive(ms);
@@ -428,8 +440,9 @@
       var logged = {}; W.loggedIds.forEach(function (id) { logged[id] = 1; });
       n = site.core.channel.allVideos.filter(function (v) { return !logged[v.id] && String(v.published || '').slice(0, 10) >= W.lastLogged.date; }).length;
     }
-    $('undo-btn').hidden = !canUndo();
-    var held = W === WPREV && !!WPREV;
+    var in27 = SR.on && SR.view === SR.cur;   // the held video belongs to the finished season, so its notice only shows on that season's board
+    $('undo-btn').hidden = in27 || !canUndo();
+    var held = W === WPREV && !!WPREV && !in27;
     if (held && n < 1) n = 1;
     ['upd-d', 'upd-p', 'upd-c'].forEach(function (id) {
       var b = $(id); if (id !== 'upd-c') b.hidden = !held;
@@ -445,7 +458,7 @@
         }
       }
     });
-    var pend = pendingVideos(), heldVid = held && WFULL && heldRef() ? heldRef() : null;
+    var pend = in27 ? [] : pendingVideos(), heldVid = held && WFULL && heldRef() ? heldRef() : null;
     var items = [];
     pend.forEach(function (v) { items.push({ id: v.id, title: v.title || 'New video', st: 'TBD · waiting confirmation', tbd: true }); });
     if (heldVid) { var hv = WFULL.competitions.filter(function (c) { return c.id === heldVid.id; })[0]; items.push({ id: heldVid.id, title: hv ? hv.title : 'Latest video', st: 'Ready to update · avoid spoilers', tbd: false }); }
@@ -680,7 +693,7 @@
   var srCrown = null, srTip = null, srCv = null, srCtx = null, srP = [], srRaf = 0, srSlow = 2, srCslow = 3, srDpr = 1;
   var SR_GOLD = ['#FFD24A', '#F5B301', '#FFE08A', '#E09A00', '#FFC933'];
   function srCalm() { return document.documentElement.hasAttribute('data-reduce-motion') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
-  function srChampion() { var a = W && W.seasons && W.seasons[SR.past]; return a && a.length ? a[0].key : null; }
+  function srChampion() { if (SR.cfg && SR.cfg.champion) return SR.cfg.champion; var a = W && W.seasons && W.seasons[SR.past]; return a && a.length ? a[0].key : null; }
   function srInit() {
     var cfg = WFULL && WFULL.seasonReset;
     if (!cfg || !cfg.enabled || !WFULL.seasons || SR.on) return;
@@ -693,8 +706,8 @@
     srCrown.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="srcg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD84D"/><stop offset="1" stop-color="#E5A100"/></linearGradient></defs>' +
       '<path d="M2.5 7.2L7.2 11.6L12 3.6L16.8 11.6L21.5 7.2L19.6 21H4.4Z" fill="url(#srcg)" stroke="#9A6E00" stroke-width="1.1" stroke-linejoin="round"/>' +
       '<circle cx="2.5" cy="7" r="1.7" fill="#FFD84D" stroke="#9A6E00" stroke-width="1"/><circle cx="12" cy="3.4" r="1.7" fill="#FFD84D" stroke="#9A6E00" stroke-width="1"/><circle cx="21.5" cy="7" r="1.7" fill="#FFD84D" stroke="#9A6E00" stroke-width="1"/>' +
-      '<path d="M4.9 14.6H19.1V20.4H4.9Z" fill="#C98A00" opacity=".55"/><path d="M4.8 14.6H19.2M4.7 20.4H19.3" stroke="#8A6000" stroke-width=".5" opacity=".8"/>' +
-      '<g font-family="Space Grotesk,Inter,system-ui,sans-serif" font-weight="800" font-size="6.2" text-anchor="middle"><text x="12" y="19.55" fill="#FFE9A0" opacity=".8">' + yy + '</text><text x="12" y="19.05" fill="#5A3C00">' + yy + '</text></g></svg>';
+      '<path d="M4.9 13V20.6H19.1V13Z" fill="#4A2F00" opacity=".9"/><path d="M4.8 13H19.2M4.7 20.6H19.3" stroke="#FFE08A" stroke-width=".45" opacity=".9"/>' +
+      '<g font-family="Space Grotesk,Inter,system-ui,sans-serif" font-weight="900" font-size="7.6" text-anchor="middle"><text x="12" y="19.1" fill="#FFF1B8">' + yy + '</text></g></svg>';
     srTip = document.createElement('div'); srTip.className = 'sr-tip'; srTip.setAttribute('role', 'tooltip'); srTip.textContent = SR.past + ' CORE Challenge Champion';
     srCv = document.createElement('canvas'); srCv.className = 'sr-fx'; srCv.setAttribute('aria-hidden', 'true');
     document.body.appendChild(srCrown); document.body.appendChild(srTip); document.body.appendChild(srCv);
@@ -849,7 +862,7 @@
     cells.forEach(function (c) {
       c.el.classList.add('sr-cell'); var cl = document.createElement('span'); cl.className = 'sr-cloud'; c.el.appendChild(cl); c.cloud = cl;
     });
-    cap.innerHTML = 'Showing <b>' + target + '</b> · tap the pill to ' + (toPast ? 'go back' : 'see ' + SR.past);
+    cap.innerHTML = capHtml(target);
     pill.setAttribute('aria-pressed', String(toPast));
     function swap(c) { srSetCell(c.row, c, c.m, lead); }
     var crownDone;
