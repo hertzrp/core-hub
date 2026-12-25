@@ -181,26 +181,40 @@
   }
   var pendSig = '';
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
-  function latestComps() {
-    var base = WFULL ? WFULL.competitions : W.competitions;
-    if (SR.on) base = base.filter(function (c) { return String(c.date || '').slice(0, 4) === SR.view; });
-    var pend = pendingVideos().filter(function (v) { return !SR.on || String(new Date(v.published).getFullYear()) === SR.view; }).map(function (v) {
+  function latestComps(withDivider) {
+    var base = WFULL ? WFULL.competitions : W.competitions;   // every competition, whichever season is showing
+    var pend = pendingVideos().map(function (v) {
       var d = new Date(v.published);
       return { n: 'p-' + v.id, id: v.id, title: v.title || 'New video', date: d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()), pending: true };
     });
-    return pend.concat(base);
+    var all = pend.concat(base);
+    var hasNew = SR.on && all.some(function (c) { return !c.pending && String(c.date || '').slice(0, 4) >= SR.cur; });   // only once the new season has a competition video
+    if (withDivider && hasNew) {   // one tile marks where the new season's videos end and the old season's begin
+      var at = all.length;
+      for (var i = 0; i < all.length; i++) if (String(all[i].date || '').slice(0, 4) < SR.cur) { at = i; break; }
+      all = all.slice(0, at).concat([{ n: 'season-div', divider: true }], all.slice(at));
+    }
+    return all;
   }
   function realComps() { return latestComps().filter(function (c) { return !c.pending; }); }
   function renderLatest() {
-    var cs = latestComps(), pages = Math.ceil(cs.length / PER_PAGE);
-    if (SR.on && !cs.length) return '<section aria-label="Latest competitions"><div class="lt-head"><h2>Latest competitions <span class="h2-count">0 total</span></h2></div><p class="season-empty">No ' + SR.view + ' competitions yet. The first one shows up here.</p></section>';
+    var cs = latestComps(true), pages = Math.ceil(cs.length / PER_PAGE);
+    if (!cs.length) return '<section aria-label="Latest competitions"><div class="lt-head"><h2>Latest competitions <span class="h2-count">0 total</span></h2></div><p class="season-empty">No ' + SR.view + ' competitions yet. The first one shows up here.</p></section>';
     if (state.page >= pages) state.page = pages - 1;
     var from = state.page * PER_PAGE, list = cs.slice(from, from + PER_PAGE);
-    var real = cs.filter(function (c) { return !c.pending; }), npend = cs.length - real.length;
+    var items = cs.filter(function (c) { return !c.divider; }), real = items.filter(function (c) { return !c.pending; }), npend = items.length - real.length;
     var anyWin = real.length > 0;
     var allShown = real.every(function (c) { return state.late[c.n]; });
-    var head = '<div class="lt-head"><h2>Latest competitions <span class="h2-count">' + real.length + ' total' + (npend ? ' · ' + npend + ' awaiting' : '') + '</span></h2>' + (anyWin ? revealCtl('late-all', real.some(function (c) { return state.late[c.n]; }), allShown, state.ask === 'late', 'Reveal all winners?', 'This shows the winners of all ' + cs.length + ' competitions.', 'late-yes') : '') + '</div>';
+    var head = '<div class="lt-head"><h2>Latest competitions <span class="h2-count">' + real.length + ' total' + (npend ? ' · ' + npend + ' awaiting' : '') + '</span></h2>' + (anyWin ? revealCtl('late-all', real.some(function (c) { return state.late[c.n]; }), allShown, state.ask === 'late', 'Reveal all winners?', 'This shows the winners of all ' + items.length + ' competitions.', 'late-yes') : '') + '</div>';
     var cards = list.map(function (c) {
+      if (c.divider) {
+        var arrH = function (d) { return '<svg class="ar-h" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (d < 0 ? 'M14.5 6.5L9 12l5.5 5.5' : 'M9.5 6.5L15 12l-5.5 5.5') + '"/></svg>'; };
+        var arrV = function (d) { return '<svg class="ar-v" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (d < 0 ? 'M6.5 14.5L12 9l5.5 5.5' : 'M6.5 9.5L12 15l5.5-5.5') + '"/></svg>'; };
+        return '<article class="lcard ldiv" aria-label="' + SR.cur + ' videos come before this marker, ' + SR.past + ' videos after">' +
+          '<div class="ldv n"><span class="ldv-b">' + arrH(-1) + arrV(-1) + '</span><span class="ldv-t"><b>' + SR.cur + '</b><small>Newer videos</small></span></div>' +
+          '<span class="ldv-sep" aria-hidden="true"></span>' +
+          '<div class="ldv o"><span class="ldv-b">' + arrH(1) + arrV(1) + '</span><span class="ldv-t"><b>' + SR.past + '</b><small>Older videos</small></span></div></article>';
+      }
       var link = yt(c.id), win;
       if (c.pending) {
         win = '<div class="lwin-box"><span class="tbd">TBD · waiting confirmation</span></div>';
@@ -218,8 +232,8 @@
     }).join('');
     var dots = '';
     for (var i = 0; i < pages; i++) dots += '<button type="button" class="pager-dot' + (i === state.page ? ' on' : '') + '" data-act="page" data-p="' + i + '" aria-label="Page ' + (i + 1) + '"' + (i === state.page ? ' aria-current="true"' : '') + '></button>';
-    var last = Math.min(cs.length, from + PER_PAGE);
-    var pager = '<nav class="pager" aria-label="More competitions"><span class="pager-count"><b>' + (from + 1) + '–' + last + '</b> out of ' + cs.length + ' competitions</span>' +
+    var before = cs.slice(0, from).filter(function (c) { return !c.divider; }).length, inPage = list.filter(function (c) { return !c.divider; }).length;
+    var pager = '<nav class="pager" aria-label="More competitions"><span class="pager-count"><b>' + (before + 1) + '–' + (before + inPage) + '</b> out of ' + items.length + ' competitions</span>' +
       '<span class="pager-dots">' + dots + '</span>' +
       '<span class="pager-btns"><button type="button" class="pager-btn prev" data-act="newer" aria-label="Newer competitions"' + (state.page === 0 ? ' disabled' : '') + '><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>' +
       '<button type="button" class="pager-btn" data-act="older" aria-label="Older competitions"' + (state.page >= pages - 1 ? ' disabled' : '') + '><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></span></nav>';
@@ -544,7 +558,7 @@
     el.classList.add('out');
     setTimeout(function () { el.remove(); if (then) then(); }, 150);
   }
-  function pageList() { var f = state.page * PER_PAGE; return latestComps().slice(f, f + PER_PAGE); }
+  function pageList() { var f = state.page * PER_PAGE; return latestComps(true).slice(f, f + PER_PAGE).filter(function (c) { return !c.divider; }); }
   document.addEventListener('click', function (e) {
     var el = e.target.closest('[data-act]');
     if (el && (root.contains(el) || el.closest('.upd-wrap'))) {
@@ -979,15 +993,15 @@
         })();
       });
       srKick(); await srSleep(650); pill.classList.remove('pour');
-      await srWaitP(); await srSleep(250);
+      await srWaitP();
       cells.forEach(function (c) { if (!c.swapped) { c.swapped = true; swap(c); c.cloud.classList.add('fade'); c.cloud.style.opacity = 0; } });   // every number has changed
-      await srBeat(1600);                                                                                                                      // a beat to take it in, then the rows move
+      await srBeat(1000);                                                                                                                      // a beat to take it in, then the rows move
       reorderDone = srReorder(ms); crownDone = srFly('row', 1000);
       await Promise.all([reorderDone, crownDone]); await srSleep(450);
     } else {
       cells.forEach(function (c, i) { setTimeout(function () { c.cloud.style.opacity = 1; c.cloud.style.transform = 'scale(1.1)'; }, (i % 6) * 40 * srSlow + 20); });
       crownDone = srFly('head', 1000); await srSleep(420);
-      cells.forEach(swap); reorderDone = srBeat(1600).then(function () { return srReorder(ms); });
+      cells.forEach(swap);
       var back = 0, left = 0, now1 = performance.now();
       cells.forEach(function (c) { c.left = PER;
         for (var n = 0; n < PER; n++) (function () {
@@ -999,7 +1013,8 @@
             end: function () { back++; srLevel(pill, back / total); } });
         })();
       });
-      srKick(); await srWaitP(); await crownDone; await reorderDone; srLevel(pill, 1);
+      srKick(); await srWaitP(); await crownDone; srLevel(pill, 1);
+      await srBeat(1000); await srReorder(ms);   // a second after the particles land, then the rows cascade
       pill.classList.add('pulse'); await srSleep(260); pill.classList.remove('pulse');
     }
     SR.view = target; SR.busy = false; SR.crownAt = toPast ? 'row' : 'head';

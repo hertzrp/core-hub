@@ -561,3 +561,23 @@ button.gcard.hid .wact { flex: none; font-size: 12px; font-weight: 700; }
 .sr-rb { position: absolute; inset: 0; border-radius: inherit; background-size: cover; background-position: inherit; opacity: 0; transition: opacity .7s ease; pointer-events: none; }
 .sr-rb.on { opacity: 1; }
 .lb-row.sr-up { position: relative; border-radius: 12px; box-shadow: 0 14px 34px rgba(0, 0, 0, .35), 0 0 0 1px rgba(245, 179, 1, .45); background: var(--surface); }
+
+/* Season marker tile in Latest competitions: newer season to the left (above on phones), older to the right (below) */
+.lcard.ldiv { flex-direction: row; align-items: stretch; justify-content: space-between; gap: 0; padding: 0; min-height: 120px; overflow: hidden; border-radius: 16px; background: #17171B; border: 1px solid #3A3320; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 6px 18px rgba(0, 0, 0, .12); color: #F4F4F6; }
+.ldiv .ldv { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 18px 10px; text-align: center; }
+.ldiv .ldv-b { display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 50%; background: rgba(245, 179, 1, .12); border: 1px solid rgba(245, 179, 1, .55); }
+.ldiv .ldv-b svg { width: 22px; height: 22px; fill: none; stroke: #F5B301; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.ldiv .ldv-b .ar-v { display: none; }
+.ldiv .ldv-t { display: flex; flex-direction: column; gap: 2px; }
+.ldiv .ldv-t b { font: 800 24px/1 'Space Grotesk', system-ui, sans-serif; letter-spacing: .02em; color: #fff; }
+.ldiv .ldv-t small { font: 600 11.5px/1.2 Inter, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #A8A8B3; }
+.ldiv .ldv.n .ldv-t b { color: #F5B301; }
+.ldiv .ldv-sep { flex: none; width: 1px; margin: 22px 0; background: linear-gradient(180deg, transparent, rgba(245, 179, 1, .6), transparent); }
+@media (max-width: 720px) {
+  .lcard.ldiv { flex-direction: column; min-height: 0; padding: 0; border-radius: 14px; }
+  .ldiv .ldv { flex-direction: row; justify-content: flex-start; gap: 14px; padding: 12px 18px; text-align: left; }
+  .ldiv .ldv-b { width: 38px; height: 38px; }
+  .ldiv .ldv-b .ar-h { display: none; } .ldiv .ldv-b .ar-v { display: block; }
+  .ldiv .ldv-t b { font-size: 21px; }
+  .ldiv .ldv-sep { width: auto; height: 1px; margin: 0 18px; background: linear-gradient(90deg, transparent, rgba(245, 179, 1, .6), transparent); }
+}
