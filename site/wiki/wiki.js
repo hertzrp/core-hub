@@ -667,7 +667,7 @@
   (function () {
     var rail = $('back-rail'), ghost = document.querySelector('.back-ghost'), btn = $('back-btn');
     if (!rail || !ghost || !btn) return;
-    var notes = [document.querySelector('.back-callout'), document.querySelector('.back-note-p')];
+    var notes = [document.querySelector('.back-callout')]; // phone's in-button "Main site" stays
     var erased = false, tick = false, pinTop = 12;
     function layout() {
       var keep = rail.style.position; rail.style.position = 'static';
