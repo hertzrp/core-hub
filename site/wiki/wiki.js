@@ -965,6 +965,7 @@
     render();
     var pill = $('season-pill'), cap = root.querySelector('.season-cap'); if (!pill) { SR.view = target; renderTitle(); render(); return; }
     SR.busy = true; pill.disabled = true; srShowTip(false);
+    try { localStorage.setItem('core-wiki-season', target); } catch (e) {}   // remembered the moment the pill is pressed, so a reload mid-animation still lands on the new season
     var toPast = target !== SR.cur, ms = seasonMembersOf(target), msFrom = seasonMembersOf(SR.view);
     var lead = ms[0].videoWins || 1, byKey = {}; ms.forEach(function (m) { byKey[m.key] = m; });
     var rowsEl = Array.prototype.slice.call(root.querySelectorAll('.lb-row')), cells = [];
