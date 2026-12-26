@@ -1,0 +1,13 @@
+{
+  "_note": "Preseason odds to win the 2027 CORE YouTube Challenge Champion (most competition video wins in 2027). Set Dec 26, 2026. Keep this file as the baseline and add a new dated file (e.g. 2027-03-midseason.json) each time the odds are updated, so changes can be compared.",
+  "market": "2027 CORE YouTube Challenge Champion",
+  "setOn": "2026-12-26",
+  "odds": [
+    { "member": "Silky",  "handle": "@SilkySzn",       "american": 200 },
+    { "member": "Lacy",   "handle": "@LacyHimself",    "american": 270 },
+    { "member": "Jason",  "handle": "@jasontheween",   "american": 525 },
+    { "member": "Marlon", "handle": "@Mar3lg",         "american": 550 },
+    { "member": "Adapt",  "handle": "@FaZeAdapt",      "american": 1900 },
+    { "member": "Ron",    "handle": "@StableRonaldo",  "american": 2400 }
+  ]
+}
