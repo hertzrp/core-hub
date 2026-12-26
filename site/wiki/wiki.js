@@ -711,7 +711,9 @@
     if (!cfg || !cfg.enabled || !WFULL.seasons || SR.on) return;
     var cur = String(cfg.current), years = Object.keys(WFULL.seasons).filter(function (y) { return y < cur; }).sort();
     if (!years.length) return;                       // no finished season to look back on yet
-    SR.on = true; SR.champ = null; SR.cfg = cfg; SR.cur = cur; SR.past = years[years.length - 1]; SR.view = (cfg.defaultView === 'past') ? SR.past : cur; SR.crownAt = SR.view === cur ? 'head' : 'row';
+    SR.on = true; SR.champ = null; SR.cfg = cfg; SR.cur = cur; SR.past = years[years.length - 1]; SR.view = (cfg.defaultView === 'past') ? SR.past : cur;
+    if (cfg.defaultView === 'past') { try { var sv = localStorage.getItem('core-wiki-season'); if (sv === cur || sv === SR.past) SR.view = sv; } catch (e) {} }   // bridge period only: reopen on whichever season they last chose
+    SR.crownAt = SR.view === cur ? 'head' : 'row';
     document.body.classList.add('sr-on');
     var yy = '\u2019' + SR.past.slice(2);
     srCrown = document.createElement('div'); srCrown.className = 'sr-crown'; srCrown.setAttribute('role', 'img');
@@ -959,7 +961,7 @@
   async function srSwitch(target) {
     if (!SR.on || SR.busy || SR.view === target) return;
     state.open = null; state.ask = null; state.rounds = null;
-    if (srCalm()) { SR.view = target; renderTitle(); render(); return; }
+    if (srCalm()) { SR.view = target; srRemember(); renderTitle(); render(); return; }
     render();
     var pill = $('season-pill'), cap = root.querySelector('.season-cap'); if (!pill) { SR.view = target; renderTitle(); render(); return; }
     SR.busy = true; pill.disabled = true; srShowTip(false);
@@ -1017,9 +1019,11 @@
       await srBeat(1000); await srReorder(ms);   // a second after the particles land, then the rows cascade
       pill.classList.add('pulse'); await srSleep(260); pill.classList.remove('pulse');
     }
-    SR.view = target; SR.busy = false; SR.crownAt = toPast ? 'row' : 'head';
+    SR.view = target; SR.busy = false; SR.crownAt = toPast ? 'row' : 'head'; srRemember();
     renderTitle(); render();
   }
+
+  function srRemember() { try { localStorage.setItem('core-wiki-season', SR.view); } catch (e) {} }
 
   // ---------- start ----------
   var firstHeader = loadHeader().catch(function () { return null; });
