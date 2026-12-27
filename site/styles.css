@@ -30,6 +30,7 @@ h1, h2, .wordmark, .stat-num { font-family: 'Space Grotesk', Inter, sans-serif; 
 .tagline { font-size: 13px; color: var(--muted); }
 .top-right { display: flex; align-items: center; gap: 16px; flex: none; }
 .live-count { white-space: nowrap; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; letter-spacing: 1px; color: var(--red-text); }
+.live-count[hidden] { display: none; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); animation: pulse 1.6s ease-in-out infinite; }
 
 .banner { width: 100%; aspect-ratio: 1707 / 282; border-radius: 20px; border: 1px solid var(--line); background: #FFFFFF url(assets/banner.jpg) center / cover no-repeat; margin: 4px 0 24px; }
