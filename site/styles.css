@@ -370,3 +370,7 @@ body { font-size: 14px; }
 .card.multi .card-av, .profile.multi .av { background: var(--ring); padding: 7px; box-shadow: none; }
 .card.multi .card-av img, .profile.multi .av img { border-radius: 50%; box-shadow: 0 0 0 3px var(--surface); }
 .profile.multi { border-width: 4px; border-color: transparent; background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--ring) border-box; }
+.badge.twitch { background: color-mix(in srgb, #772CE8 14%, transparent); color: #6A25CC; }
+[data-theme="dark"] .badge.twitch { color: #B28CFF; }
+.badge.kick { background: color-mix(in srgb, #0A8F2A 14%, transparent); color: #077A22; }
+[data-theme="dark"] .badge.kick { color: #4ADE6B; }

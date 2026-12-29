@@ -10,7 +10,7 @@
   var SERVER_LIVE_MAX_MS = 3 * 60 * 1000; // an answer from the live server is trusted for this long
   var LIVE_FRESH_MS = 3 * 60 * 1000; // a browser check is trusted for this long, then data.json takes over again
   var PLATFORM_COLORS = {
-    YouTube: '#FF0000', Twitch: '#9146FF', Kick: '#3BD80F', X: '#8A8A92', Instagram: '#E1306C',
+    YouTube: '#FF0000', Twitch: '#772CE8', Kick: '#3BD80F', X: '#8A8A92', Instagram: '#E1306C',
     TikTok: '#25F4EE', Snapchat: '#F5E400', Discord: '#5865F2', Reddit: '#FF4500', Patreon: '#FF424D', Website: '#7A7A82'
   };
 
@@ -125,6 +125,7 @@
     $('streamers').innerHTML = d.members.map(function (m) {
       var li = liveInfo(m);
       var multi = li.on.length > 1;
+      if (multi) li.on.sort(function (a, b) { return RING_ORDER.indexOf(a.platform) - RING_ORDER.indexOf(b.platform); });
       var main = m.channels[0];
       // When offline, the picture links to their Twitch channel (falls back to YouTube if they have none).
       var offUrl = m.twitch ? 'https://www.twitch.tv/' + encodeURIComponent(m.twitch) : main.url;
@@ -134,7 +135,7 @@
       var icon = multi
         ? '<button type="button" class="av card-av" data-action="popover" data-id="' + esc(m.id) + '" aria-haspopup="dialog" aria-expanded="' + (state.openPopover === m.id) + '" aria-label="' + esc(label) + '">' + avInner + '</button>'
         : '<a class="av card-av" href="' + safeUrl(li.isLive ? li.on[0].url : offUrl) + '" target="_blank" rel="noopener" aria-label="' + esc(label) + '">' + avInner + '</a>';
-      var badges = li.on.map(function (p) { return '<span class="badge">' + esc(p.platform.toUpperCase()) + '</span>'; }).join('');
+      var badges = li.on.map(function (p) { return '<span class="badge' + (multi && (p.platform === 'Twitch' || p.platform === 'Kick') ? ' ' + p.platform.toLowerCase() : '') + '">' + esc(p.platform.toUpperCase()) + '</span>'; }).join('');
       var pop = multi && state.openPopover === m.id
         ? '<div class="popover" role="dialog" aria-label="Choose where to watch ' + esc(m.name) + '"><div class="popover-head"><span>Live on ' + li.on.length + ' platforms</span><button type="button" class="popover-close" data-action="popover" data-id="' + esc(m.id) + '" aria-label="Close">×</button></div>' +
           li.on.map(function (p) { return '<a class="watch" href="' + safeUrl(p.url) + '" target="_blank" rel="noopener">' + appIcon(p.platform) + 'Watch on ' + esc(p.platform) + '</a>'; }).join('') + '</div>'
