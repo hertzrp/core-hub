@@ -144,6 +144,47 @@
     return n.toLocaleString('en-US');
   }
 
+  // Viewer numbers roll like an odometer: each digit is a column that slides to its new digit, so only the digits that
+  // changed move. The last shown value is kept outside the render so a re-render carries on from it instead of snapping.
+  var vStr = {}, vNum = {};
+  function vnFmt(n, f) { return f === 'k' ? fmtViewers(n) : n.toLocaleString('en-US'); }
+  function vnHtml(key, n, f) { var t = vnFmt(n, f); return '<span class="vn" role="img" aria-label="' + t + '" data-k="' + esc(key) + '" data-v="' + n + '" data-f="' + f + '">' + t + '</span>'; }
+  function glideViewers() {
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var seen = {}, rolls = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#streamers .vn'), function (el) {
+      var k = el.getAttribute('data-k'), to = Number(el.getAttribute('data-v')), txt = vnFmt(to, el.getAttribute('data-f'));
+      seen[k] = 1;
+      var ps = vStr[k] === undefined ? txt : vStr[k];
+      var up = vNum[k] === undefined || to >= vNum[k];
+      var animate = !reduce && ps !== txt;
+      el.textContent = '';
+      for (var i = txt.length - 1, j = ps.length - 1; i >= 0; i--, j--) {
+        var ch = txt.charAt(i), pc = j >= 0 ? ps.charAt(j) : '', col = document.createElement('span');
+        if (!/\d/.test(ch)) { col.className = 'oc'; col.textContent = ch; el.insertBefore(col, el.firstChild); continue; }
+        var dn = +ch, dold = !animate ? dn : /\d/.test(pc) ? +pc : (up ? 0 : dn);
+        var delta = up ? (dn - dold + 10) % 10 : (dold - dn + 10) % 10;
+        var strip = document.createElement('span');
+        strip.className = 'odr';
+        for (var n = 0; n < 30; n++) { var dg = document.createElement('span'); dg.textContent = n % 10; strip.appendChild(dg); }
+        col.className = 'od'; col.setAttribute('aria-hidden', 'true'); col.appendChild(strip);
+        el.insertBefore(col, el.firstChild);
+        var at = function (idx) { return 'translateY(' + (-idx * 100 / 30) + '%)'; };
+        strip.style.transform = at(10 + dold);
+        if (delta) rolls.push({ strip: strip, end: at(10 + dold + (up ? delta : -delta)), rest: at(10 + dn) });
+      }
+      vStr[k] = txt; vNum[k] = to;
+    });
+    Object.keys(vStr).forEach(function (k) { if (!seen[k]) { delete vStr[k]; delete vNum[k]; } });
+    if (rolls.length) {
+      void document.body.offsetWidth;
+      rolls.forEach(function (r) {
+        r.strip.style.transform = r.end;
+        r.strip.addEventListener('transitionend', function () { r.strip.style.transition = 'none'; r.strip.style.transform = r.rest; }, { once: true });
+      });
+    }
+  }
+
   // "Offline · last live 3h" shows in full when it fits on one line; when a card is too narrow it drops the "last live" part and just says Offline.
   function fitStatuses() {
     var els = document.querySelectorAll('#streamers .card-status .ll');
@@ -182,14 +223,14 @@
       var badges = badgeList.join('');
       var eye = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.7 9 1.5 12c1.2 3 5 7 10.5 7s9.3-4 10.5-7C21.3 9 17.5 5 12 5zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2.2a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/></svg>';
       var pop = multi && state.openPopover === m.id
-        ? '<div class="popover" role="dialog" aria-label="Choose where to watch ' + esc(m.name) + '"><div class="popover-head"><span class="ph-title">' + (viewerTotal(li.on) ? eye + '<b>' + fmtViewers(viewerTotal(li.on).total) + '</b> watching' : 'Live on ' + li.on.length + ' platforms') + '</span><button type="button" class="popover-close" data-action="popover" data-id="' + esc(m.id) + '" aria-label="Close">×</button></div>' +
+        ? '<div class="popover" role="dialog" aria-label="Choose where to watch ' + esc(m.name) + '"><div class="popover-head"><span class="ph-title">' + (viewerTotal(li.on) ? eye + '<b>' + vnHtml(m.id + ':tot', viewerTotal(li.on).total, 'k') + '</b> watching' : 'Live on ' + li.on.length + ' platforms') + '</span><button type="button" class="popover-close" data-action="popover" data-id="' + esc(m.id) + '" aria-label="Close">×</button></div>' +
           li.on.map(function (p, k) {
             var has = typeof p.viewers === 'number' && isFinite(p.viewers);
-            return '<a class="watch" style="--i:' + k + '" href="' + safeUrl(p.url) + '" target="_blank" rel="noopener">' + appIcon(p.platform) + '<span class="w-name">' + esc(p.platform) + '</span><span class="w-count">' + (has ? eye + p.viewers.toLocaleString('en-US') : 'Live') + '</span></a>';
+            return '<a class="watch" style="--i:' + k + '" href="' + safeUrl(p.url) + '" target="_blank" rel="noopener">' + appIcon(p.platform) + '<span class="w-name">' + esc(p.platform) + '</span><span class="w-count">' + (has ? eye + vnHtml(m.id + ':' + p.platform, p.viewers, 'n') : 'Live') + '</span></a>';
           }).join('') + '</div>'
         : '';
       var vt = viewerTotal(li.on);
-      var viewersHtml = vt ? '<div class="viewers" title="' + esc(vt.parts.map(function (p) { return p.platform + ' ' + p.viewers.toLocaleString('en-US'); }).join(' · ')) + '" aria-label="' + vt.total.toLocaleString('en-US') + ' watching now"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.7 9 1.5 12c1.2 3 5 7 10.5 7s9.3-4 10.5-7C21.3 9 17.5 5 12 5zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2.2a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/></svg>' + fmtViewers(vt.total) + '</div>' : '';
+      var viewersHtml = vt ? '<div class="viewers" title="' + esc(vt.parts.map(function (p) { return p.platform + ' ' + p.viewers.toLocaleString('en-US'); }).join(' · ')) + '" aria-label="' + vt.total.toLocaleString('en-US') + ' watching now"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.7 9 1.5 12c1.2 3 5 7 10.5 7s9.3-4 10.5-7C21.3 9 17.5 5 12 5zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2.2a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/></svg>' + vnHtml(m.id + ':tot', vt.total, 'k') + '</div>' : '';
       var wr = whiteRoomOn(m, li.isLive);
       var cardHtml = '<article class="card' + (li.isLive ? ' live' : '') + (vt ? ' has-viewers' : '') + (wr ? ' has-wr' : '') + '">' + icon +
         '<div class="card-text"><div class="card-name">' + esc(m.name) + '</div><div class="card-status">' + (!multi && li.tail ? 'Offline<span class="ll">' + esc(li.tail) + '</span>' : esc(multi ? 'Multistreaming' : li.text)) + '</div></div>' +
@@ -216,6 +257,7 @@
     }
 
     fitStatuses();
+    glideViewers();
 
     var liveN = d.members.filter(function (m) { return liveInfo(m).isLive; }).length;
     $('live-count').hidden = liveN === 0;
