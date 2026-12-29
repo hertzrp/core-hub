@@ -381,3 +381,21 @@ body { font-size: 14px; }
 @keyframes popOut { from { opacity: 0; scale: .4; } to { opacity: 1; scale: 1; } }
 @keyframes popRow { from { opacity: 0; translate: 0 -6px; } to { opacity: 1; translate: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .popover.pop-in, .popover.pop-in .watch { animation: none; } }
+
+/* ---------- One-off: White Room countdown under Stable's tile ---------- */
+.card-stack { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.card-stack .card { flex: 1; }
+.card.has-wr { padding-bottom: 10px; gap: 4px; }
+.card.has-wr .card-status { display: none; }
+.card.has-wr.has-viewers { padding-top: 34px; }
+.card.has-wr .card-av { width: 52px; height: 52px; }
+.card.has-wr .badges { gap: 4px; }
+.card.has-wr .badge { padding: 3px 7px; font-size: 10px; }
+@media (min-width: 721px) { .card.has-wr .card-av { width: 60px; height: 60px; } }
+.wr { position: relative; text-align: center; padding: 7px 6px 6px; border-radius: 14px; border: 2px solid #FFFFFF; background: linear-gradient(180deg, #FFFFFF 0%, #ECEEF2 100%); box-shadow: 0 0 0 1px rgba(255,255,255,.35), 0 0 22px rgba(255,255,255,.28), inset 0 -6px 12px rgba(120,130,150,.14); container-type: inline-size; }
+[data-theme="light"] .wr, :root:not([data-theme="dark"]) .wr { border-color: #CDD1D8; box-shadow: 0 2px 10px rgba(30,40,60,.10), inset 0 -6px 12px rgba(120,130,150,.12); }
+.wr-label { font-size: 9px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: #6B7280; }
+.wr-time { font-size: clamp(14px, 17cqi, 22px); font-weight: 800; line-height: 1.15; margin-top: 2px; font-variant-numeric: tabular-nums; letter-spacing: .5px; color: #111318; white-space: nowrap; }
+.wr-sub { display: none; }
+
+.card-status .ll[hidden] { display: none; }

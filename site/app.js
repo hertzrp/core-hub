@@ -97,17 +97,40 @@
   function liveInfo(m) {
     var live = m.live || { status: 'unknown', platforms: [] };
     var on = (live.platforms || []).filter(function (p) { return p.status === 'live'; });
-    var text;
+    var text, tail = '';
     if (on.length > 1) text = 'Live on ' + on.map(function (p) { return p.platform; }).join(' + ');
     else if (on.length === 1) text = 'Live on ' + on[0].platform;
     else if (live.status === 'unknown') text = 'Status unavailable';
-    else if (live.lastLiveAt) text = 'Offline · last live ' + ago(live.lastLiveAt);
+    else if (live.lastLiveAt) { tail = ' · last live ' + ago(live.lastLiveAt).replace(/ ago$/, ''); text = 'Offline' + tail; }
     else text = 'Offline';
-    return { isLive: on.length > 0, on: on, text: text };
+    return { isLive: on.length > 0, on: on, text: text, tail: tail };
   }
 
   // Order platforms are listed in when someone streams on several at once.
   var RING_ORDER = ['Twitch', 'YouTube', 'Kick'];
+
+  // One-off: Stable's 72-hour White Room stream. The door opens at midnight Eastern on New Year's (9:00 PM Pacific on Dec 31),
+  // which is what the timer on his stream counts down to. The strip shows under his tile until 6 hours after that.
+  var WHITE_ROOM = { id: 'stableronaldo', endsAt: Date.UTC(2027, 0, 1, 5, 0, 0), keepMs: 6 * 3600 * 1000 };
+  function whiteRoomOn(m) { return m.id === WHITE_ROOM.id && Date.now() < WHITE_ROOM.endsAt + WHITE_ROOM.keepMs; }
+  function whiteRoomTime() {
+    var left = WHITE_ROOM.endsAt - Date.now();
+    if (left <= 0) return null;
+    var t = Math.floor(left / 1000), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p2(Math.floor(t / 3600)) + ':' + p2(Math.floor(t % 3600 / 60)) + ':' + p2(t % 60);
+  }
+  function whiteRoomHtml() {
+    var t = whiteRoomTime();
+    return '<div class="wr" role="timer" aria-label="White Room countdown"><div class="wr-label">' + (t ? 'Door opens in' : 'The door is open') + '</div><div class="wr-time">' + (t || '2027 \uD83C\uDF89') + '</div><div class="wr-sub">72-hour white room</div></div>';
+  }
+  var wrWasOpen = null;
+  function tickWhiteRoom() {
+    var open = whiteRoomTime() === null;
+    if (wrWasOpen !== null && open !== wrWasOpen && state.data) { renderStreamers(); }
+    wrWasOpen = open;
+    var el = document.querySelector('#streamers .wr-time');
+    if (el && !open) el.textContent = whiteRoomTime();
+  }
 
   // Viewers watching right now, summed over the platforms that are live (only platforms that report a number count).
   function viewerTotal(on) {
@@ -120,6 +143,23 @@
     if (n >= 10000) return (Math.round(n / 100) / 10).toString().replace(/\.0$/, '') + 'K';
     return n.toLocaleString('en-US');
   }
+
+  // "Offline · last live 3h" shows in full when it fits on one line; when a card is too narrow it drops the "last live" part and just says Offline.
+  function fitStatuses() {
+    var els = document.querySelectorAll('#streamers .card-status .ll');
+    Array.prototype.forEach.call(els, function (ll) {
+      var st = ll.parentNode;
+      ll.hidden = false;
+      var lh = parseFloat(getComputedStyle(st).lineHeight) || (parseFloat(getComputedStyle(st).fontSize) * 1.4);
+      if (st.getBoundingClientRect().height > lh * 1.5) ll.hidden = true;
+    });
+    // If any tile is too narrow, drop it on all of them so the row stays consistent.
+    var any = Array.prototype.some.call(els, function (ll) { return ll.hidden; });
+    if (any) Array.prototype.forEach.call(els, function (ll) { ll.hidden = true; });
+  }
+  var fitTimer = null;
+  window.addEventListener('resize', function () { clearTimeout(fitTimer); fitTimer = setTimeout(fitStatuses, 80); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitStatuses);
 
   // ---------- render: streamer cards ----------
   function renderStreamers() {
@@ -148,9 +188,11 @@
         : '';
       var vt = viewerTotal(li.on);
       var viewersHtml = vt ? '<div class="viewers" title="' + esc(vt.parts.map(function (p) { return p.platform + ' ' + p.viewers.toLocaleString('en-US'); }).join(' · ')) + '" aria-label="' + vt.total.toLocaleString('en-US') + ' watching now"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.7 9 1.5 12c1.2 3 5 7 10.5 7s9.3-4 10.5-7C21.3 9 17.5 5 12 5zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2.2a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/></svg>' + fmtViewers(vt.total) + '</div>' : '';
-      return '<article class="card' + (li.isLive ? ' live' : '') + (vt ? ' has-viewers' : '') + '">' + icon +
-        '<div class="card-text"><div class="card-name">' + esc(m.name) + '</div><div class="card-status">' + esc(multi ? 'Multistreaming' : li.text) + '</div></div>' +
+      var wr = whiteRoomOn(m);
+      var cardHtml = '<article class="card' + (li.isLive ? ' live' : '') + (vt ? ' has-viewers' : '') + (wr ? ' has-wr' : '') + '">' + icon +
+        '<div class="card-text"><div class="card-name">' + esc(m.name) + '</div><div class="card-status">' + (!multi && li.tail ? 'Offline<span class="ll">' + esc(li.tail) + '</span>' : esc(multi ? 'Multistreaming' : li.text)) + '</div></div>' +
         (badges ? '<div class="badges">' + badges + '</div>' : '') + viewersHtml + pop + '</article>';
+      return wr ? '<div class="card-stack">' + cardHtml + whiteRoomHtml() + '</div>' : cardHtml;
     }).join('');
 
     // Place the watch-on popover under the picture that was pressed, keep it on screen, and make it grow out of that picture.
@@ -170,6 +212,8 @@
       if (state.popFresh === state.openPopover) popEl.classList.add('pop-in');
       state.popFresh = null;
     }
+
+    fitStatuses();
 
     var liveN = d.members.filter(function (m) { return liveInfo(m).isLive; }).length;
     $('live-count').hidden = liveN === 0;
@@ -664,6 +708,7 @@
   load().then(checkLive);
   setInterval(function () { if (!document.hidden) load(); }, REFRESH_MS);
   setInterval(checkLive, LIVE_CHECK_MS);
+  setInterval(tickWhiteRoom, 1000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load().then(checkLive); });
   setInterval(function () { if (state.data) renderFreshness(); }, 30 * 1000);
 })();
