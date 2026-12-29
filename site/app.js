@@ -106,6 +106,19 @@
     return { isLive: on.length > 0, on: on, text: text };
   }
 
+  // One platform live = red (the existing look). Several = a border that holds each platform's own color.
+  var RING_COLORS = { Twitch: '#9146FF', YouTube: 'var(--red)', Kick: '#0A8F2A' };
+  var RING_ORDER = ['Twitch', 'YouTube', 'Kick'];
+  function liveRing(on) {
+    var names = on.map(function (p) { return p.platform; }).filter(function (n) { return RING_COLORS[n]; });
+    names.sort(function (a, b) { return RING_ORDER.indexOf(a) - RING_ORDER.indexOf(b); });
+    if (names.length < 2) return '';
+    var cols = names.map(function (n) { return RING_COLORS[n]; });
+    var stops = names.length === 2 ? [0, 38, 62, 100] : [0, 22, 40, 60, 78, 100];
+    var seq = names.length === 2 ? [cols[0], cols[0], cols[1], cols[1]] : [cols[0], cols[0], cols[1], cols[1], cols[2], cols[2]];
+    return 'linear-gradient(135deg,' + seq.map(function (c, i) { return c + ' ' + stops[i] + '%'; }).join(',') + ')';
+  }
+
   // ---------- render: streamer cards ----------
   function renderStreamers() {
     var d = state.data;
@@ -126,10 +139,20 @@
         ? '<div class="popover" role="dialog" aria-label="Choose where to watch ' + esc(m.name) + '"><div class="popover-head"><span>Live on ' + li.on.length + ' platforms</span><button type="button" class="popover-close" data-action="popover" data-id="' + esc(m.id) + '" aria-label="Close">×</button></div>' +
           li.on.map(function (p) { return '<a class="watch" href="' + safeUrl(p.url) + '" target="_blank" rel="noopener">' + appIcon(p.platform) + 'Watch on ' + esc(p.platform) + '</a>'; }).join('') + '</div>'
         : '';
-      return '<article class="card' + (li.isLive ? ' live' : '') + '">' + icon +
+      var ring = liveRing(li.on);
+      return '<article class="card' + (li.isLive ? ' live' : '') + (ring ? ' multi" style="--ring:' + ring : '') + '">' + icon +
         '<div class="card-text"><div class="card-name">' + esc(m.name) + '</div><div class="card-status">' + esc(multi ? 'Multistreaming' : li.text) + '</div></div>' +
         (badges ? '<div class="badges">' + badges + '</div>' : '') + pop + '</article>';
     }).join('');
+
+    // Keep the watch-on popover fully on screen when its card sits at the edge.
+    var popEl = document.querySelector('#streamers .popover');
+    if (popEl) {
+      var pr = popEl.getBoundingClientRect(), vw = document.documentElement.clientWidth, dx = 0;
+      if (pr.right > vw - 8) dx = vw - 8 - pr.right;
+      if (pr.left + dx < 8) dx = 8 - pr.left;
+      if (dx) popEl.style.transform = 'translateX(calc(-50% + ' + Math.round(dx) + 'px))';
+    }
 
     var liveN = d.members.filter(function (m) { return liveInfo(m).isLive; }).length;
     $('live-count').hidden = liveN === 0;
@@ -288,7 +311,8 @@
       var first = li.on[0];
       pAv = '<a class="av-link" href="' + safeUrl(first.url) + '" target="_blank" rel="noopener" aria-label="Watch ' + esc(m.name) + ' on ' + esc(first.platform) + '">' + pAv + '</a>';
     }
-    var profile = '<div class="profile' + (li.isLive ? ' live' : '') + '">' + pAv +
+    var pRing = liveRing(li.on);
+    var profile = '<div class="profile' + (li.isLive ? ' live' : '') + (pRing ? ' multi" style="--ring:' + pRing : '') + '">' + pAv +
       '<div class="profile-main"><div class="profile-name"><h1>' + esc(m.name) + '</h1><span class="profile-status">' + esc(li.text) + '</span></div>' +
       '<p class="profile-tagline">' + esc(m.tagline) + '</p><div class="tags">' + (m.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div></div>' +
       '<div class="stats"><div><div class="stat-num">' + totalSubs(m) + '</div><div class="stat-label">YouTube subscribers' + esc(asOf) + '</div></div>' +

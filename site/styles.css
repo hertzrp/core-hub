@@ -52,10 +52,10 @@ h1, h2, .wordmark, .stat-num { font-family: 'Space Grotesk', Inter, sans-serif; 
 .card.live .card-status { color: var(--red-text); }
 .badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; min-height: 0; }
 .badge { font-size: 11px; font-weight: 700; letter-spacing: .5px; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red-text); }
-.popover { position: absolute; top: 126px; left: 50%; transform: translateX(-50%); z-index: 10; width: 224px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px; box-shadow: 0 18px 40px rgba(0,0,0,.25); text-align: left; }
+.popover { position: absolute; top: 126px; left: 50%; transform: translateX(-50%); z-index: 10; width: 244px; max-width: calc(100vw - 24px); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px; box-shadow: 0 18px 40px rgba(0,0,0,.25); text-align: left; }
 .popover-head { display: flex; justify-content: space-between; align-items: center; padding: 2px 2px 6px 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .popover-close { background: none; border: none; color: var(--muted); font-size: 20px; width: 36px; height: 36px; cursor: pointer; border-radius: 8px; }
-.watch { display: flex; align-items: center; gap: 10px; padding: 12px; min-height: 44px; border-radius: 10px; background: var(--chip); margin-top: 6px; font-size: 14px; font-weight: 700; }
+.watch { display: flex; align-items: center; gap: 10px; padding: 12px; min-height: 44px; border-radius: 10px; background: var(--chip); margin-top: 6px; font-size: 14px; font-weight: 700; white-space: nowrap; }
 .watch:hover { outline: 2px solid var(--red); }
 .plat { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 
@@ -364,3 +364,9 @@ body { font-size: 14px; }
   .wiki-new-p { display: block; background: #D92D23; color: #FFFFFF; border: 1.5px solid #FFFFFF; border-radius: 6px; padding: 1px 6px; font: 700 11px Inter, sans-serif; transform: rotate(8deg); }
   [data-theme="dark"] .wiki-new-p { border-color: #0E0E11; }
 }
+
+/* Several platforms live: the border and picture ring hold each platform's own color (Twitch purple, YouTube red, Kick green). */
+.card.multi { border-width: 4px; border-color: transparent; animation: none; background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--ring) border-box; }
+.card.multi .card-av, .profile.multi .av { background: var(--ring); padding: 7px; box-shadow: none; }
+.card.multi .card-av img, .profile.multi .av img { border-radius: 50%; box-shadow: 0 0 0 3px var(--surface); }
+.profile.multi { border-width: 4px; border-color: transparent; background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--ring) border-box; }
