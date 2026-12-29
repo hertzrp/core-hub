@@ -177,7 +177,9 @@
       var icon = multi
         ? '<button type="button" class="av card-av" data-action="popover" data-id="' + esc(m.id) + '" aria-haspopup="dialog" aria-expanded="' + (state.openPopover === m.id) + '" aria-label="' + esc(label) + '">' + avInner + '</button>'
         : '<a class="av card-av" href="' + safeUrl(li.isLive ? li.on[0].url : offUrl) + '" target="_blank" rel="noopener" aria-label="' + esc(label) + '">' + avInner + '</a>';
-      var badges = li.on.map(function (p) { return '<span class="badge' + (multi && (p.platform === 'Twitch' || p.platform === 'Kick') ? ' ' + p.platform.toLowerCase() : '') + '">' + esc(p.platform.toUpperCase()) + '</span>'; }).join('');
+      var badgeList = li.on.map(function (p) { return '<span class="badge' + (multi && (p.platform === 'Twitch' || p.platform === 'Kick') ? ' ' + p.platform.toLowerCase() : '') + '">' + esc(p.platform.toUpperCase()) + '</span>'; });
+      if (badgeList.length === 3) badgeList.splice(1, 0, '<span class="br" aria-hidden="true"></span>');   // Twitch centered on top, YouTube + Kick side by side below
+      var badges = badgeList.join('');
       var eye = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.7 9 1.5 12c1.2 3 5 7 10.5 7s9.3-4 10.5-7C21.3 9 17.5 5 12 5zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2.2a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/></svg>';
       var pop = multi && state.openPopover === m.id
         ? '<div class="popover" role="dialog" aria-label="Choose where to watch ' + esc(m.name) + '"><div class="popover-head"><span class="ph-title">' + (viewerTotal(li.on) ? eye + '<b>' + fmtViewers(viewerTotal(li.on).total) + '</b> watching' : 'Live on ' + li.on.length + ' platforms') + '</span><button type="button" class="popover-close" data-action="popover" data-id="' + esc(m.id) + '" aria-label="Close">×</button></div>' +
@@ -191,7 +193,7 @@
       var wr = whiteRoomOn(m, li.isLive);
       var cardHtml = '<article class="card' + (li.isLive ? ' live' : '') + (vt ? ' has-viewers' : '') + (wr ? ' has-wr' : '') + '">' + icon +
         '<div class="card-text"><div class="card-name">' + esc(m.name) + '</div><div class="card-status">' + (!multi && li.tail ? 'Offline<span class="ll">' + esc(li.tail) + '</span>' : esc(multi ? 'Multistreaming' : li.text)) + '</div></div>' +
-        (badges ? '<div class="badges">' + badges + '</div>' : '') + (wr ? whiteRoomHtml() : '') + viewersHtml + pop + '</article>';
+        (badges ? '<div class="badges' + (li.on.length === 2 ? ' pair' : li.on.length === 3 ? ' trio' : '') + '">' + badges + '</div>' : '') + (wr ? whiteRoomHtml() : '') + viewersHtml + pop + '</article>';
       return cardHtml;
     }).join('');
 
