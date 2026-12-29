@@ -399,3 +399,9 @@ body { font-size: 14px; }
 .wr-sub { display: none; }
 
 .card-status .ll[hidden] { display: none; }
+
+.wr.done .wr-time { font-size: clamp(12px, 14cqi, 19px); letter-spacing: 1px; text-transform: uppercase; }
+
+/* The countdown sits inside Stable's tile, so his tile is one card (and the same size as any other live tile in the row). */
+.card.has-wr .wr { width: 100%; margin-top: 6px; border-width: 1.5px; border-radius: 11px; padding: 6px 4px 5px; box-shadow: 0 0 14px rgba(255,255,255,.18), inset 0 -5px 10px rgba(120,130,150,.14); }
+[data-theme="light"] .card.has-wr .wr, :root:not([data-theme="dark"]) .card.has-wr .wr { box-shadow: 0 1px 6px rgba(30,40,60,.12), inset 0 -5px 10px rgba(120,130,150,.12); }

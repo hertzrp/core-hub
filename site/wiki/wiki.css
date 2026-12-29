@@ -581,3 +581,6 @@ button.gcard.hid .wact { flex: none; font-size: 12px; font-weight: 700; }
   .ldiv .ldv-t b { font-size: 21px; }
   .ldiv .ldv-sep { width: auto; height: 1px; margin: 0 18px; background: linear-gradient(90deg, transparent, rgba(245, 179, 1, .6), transparent); }
 }
+
+.season-pills { display: flex; gap: 6px; flex: none; }
+.season-cap { min-width: 0; }

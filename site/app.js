@@ -110,9 +110,9 @@
   var RING_ORDER = ['Twitch', 'YouTube', 'Kick'];
 
   // One-off: Stable's 72-hour White Room stream. The door opens at midnight Eastern on New Year's (9:00 PM Pacific on Dec 31),
-  // which is what the timer on his stream counts down to. The strip shows under his tile until 6 hours after that.
-  var WHITE_ROOM = { id: 'stableronaldo', endsAt: Date.UTC(2027, 0, 1, 5, 0, 0), keepMs: 6 * 3600 * 1000 };
-  function whiteRoomOn(m) { return m.id === WHITE_ROOM.id && Date.now() < WHITE_ROOM.endsAt + WHITE_ROOM.keepMs; }
+  // which is what the timer on his stream counts down to. Once it hits zero the strip says "Unlocked" for as long as he stays live, then goes away.
+  var WHITE_ROOM = { id: 'stableronaldo', endsAt: Date.UTC(2027, 0, 1, 5, 0, 0) };
+  function whiteRoomOn(m, isLive) { return m.id === WHITE_ROOM.id && (Date.now() < WHITE_ROOM.endsAt || !!isLive); }
   function whiteRoomTime() {
     var left = WHITE_ROOM.endsAt - Date.now();
     if (left <= 0) return null;
@@ -121,7 +121,7 @@
   }
   function whiteRoomHtml() {
     var t = whiteRoomTime();
-    return '<div class="wr" role="timer" aria-label="White Room countdown"><div class="wr-label">' + (t ? 'Door opens in' : 'The door is open') + '</div><div class="wr-time">' + (t || '2027 \uD83C\uDF89') + '</div><div class="wr-sub">72-hour white room</div></div>';
+    return '<div class="wr' + (t ? '' : ' done') + '" role="timer" aria-label="White Room countdown"><div class="wr-label">' + (t ? 'Door opens in' : 'White room') + '</div><div class="wr-time">' + (t || 'Unlocked') + '</div></div>';
   }
   var wrWasOpen = null;
   function tickWhiteRoom() {
@@ -188,11 +188,11 @@
         : '';
       var vt = viewerTotal(li.on);
       var viewersHtml = vt ? '<div class="viewers" title="' + esc(vt.parts.map(function (p) { return p.platform + ' ' + p.viewers.toLocaleString('en-US'); }).join(' · ')) + '" aria-label="' + vt.total.toLocaleString('en-US') + ' watching now"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.7 9 1.5 12c1.2 3 5 7 10.5 7s9.3-4 10.5-7C21.3 9 17.5 5 12 5zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2.2a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/></svg>' + fmtViewers(vt.total) + '</div>' : '';
-      var wr = whiteRoomOn(m);
+      var wr = whiteRoomOn(m, li.isLive);
       var cardHtml = '<article class="card' + (li.isLive ? ' live' : '') + (vt ? ' has-viewers' : '') + (wr ? ' has-wr' : '') + '">' + icon +
         '<div class="card-text"><div class="card-name">' + esc(m.name) + '</div><div class="card-status">' + (!multi && li.tail ? 'Offline<span class="ll">' + esc(li.tail) + '</span>' : esc(multi ? 'Multistreaming' : li.text)) + '</div></div>' +
-        (badges ? '<div class="badges">' + badges + '</div>' : '') + viewersHtml + pop + '</article>';
-      return wr ? '<div class="card-stack">' + cardHtml + whiteRoomHtml() + '</div>' : cardHtml;
+        (badges ? '<div class="badges">' + badges + '</div>' : '') + (wr ? whiteRoomHtml() : '') + viewersHtml + pop + '</article>';
+      return cardHtml;
     }).join('');
 
     // Place the watch-on popover under the picture that was pressed, keep it on screen, and make it grow out of that picture.

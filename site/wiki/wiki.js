@@ -60,16 +60,22 @@
   function seasonLive(ms) { return !SR.on || ms.some(function (m) { return m.roundsPlayed > 0; }); }
   function avgText(m) { return m.roundsPlayed ? one(m.avgPlace) : (SR.on ? '0' : one(m.avgPlace)); }
   function subText(m) { return plural(m.roundWins, 'round win', 'round wins') + ' · ' + pct(m.winRate) + ' · avg ' + avgText(m); }
+  // Has the new season's first video made it onto the board yet? (The held-back newest video doesn't count until it is public.)
+  function seasonStarted() { var t = W && W.seasonTotals && W.seasonTotals[SR.cur]; return !!(t && (t.videos > 0 || t.competitions > 0)); }
   function capHtml(view) {
-    if (view === SR.cur) return 'Showing <b>' + view + '</b> · tap the pill to see ' + SR.past;
+    var started = seasonStarted();
+    if (view === SR.cur) return 'Showing <b>' + view + '</b>' + (started ? '' : ' \u00b7 no videos yet');
     var ch = SR.cfg && SR.cfg.champion, m = ch && W.members.filter(function (x) { return x.key === ch; })[0];
-    return 'Showing <b>' + view + '</b> · ' + (m ? 'we will reset stats for ' + SR.cur + ' and ' + esc(m.display) + ' will keep his crown for ' + view + '.' : 'tap the pill to go back');
+    if (started) return 'Showing <b>' + view + '</b> \u00b7 final standings';
+    return 'Showing <b>' + view + '</b> \u00b7 ' + (m ? 'we will reset stats for ' + SR.cur + ' and ' + esc(m.display) + ' will keep his crown for ' + view + '.' : 'tap ' + SR.cur + ' to see the new season');
   }
   function seasonBar() {
     if (!SR.on) return '';
-    var cur = SR.view === SR.cur;
-    return '<div class="season-bar"><button type="button" class="season-pill ' + (cur ? 'full' : 'empty') + '" id="season-pill" data-act="season" aria-pressed="' + (!cur) + '" aria-label="' + (cur ? 'Show the ' + SR.past + ' scoreboard' : 'Back to the ' + SR.cur + ' scoreboard') + '" style="--lv:' + (cur ? 1 : 0) + '"><span class="sp-fill"></span><span class="sp-t">' + SR.past + '</span></button>' +
-      '<span class="season-cap">' + capHtml(SR.view) + '</span></div>';
+    var pills = [SR.past, SR.cur].map(function (y) {
+      var on = SR.view === y;
+      return '<button type="button" class="season-pill ' + (on ? 'full' : 'empty') + '"' + (on ? ' id="season-pill"' : '') + ' data-act="season" data-year="' + y + '" aria-pressed="' + on + '" aria-label="Show the ' + y + ' scoreboard" style="--lv:' + (on ? 1 : 0) + '"><span class="sp-fill"></span><span class="sp-t">' + y + '</span></button>';
+    }).join('');
+    return '<div class="season-bar"><div class="season-pills" role="group" aria-label="Season">' + pills + '</div><span class="season-cap">' + capHtml(SR.view) + '</span></div>';
   }
   function renderMembers() {
     var ms = curMembers(), lead = ms[0].videoWins || 1, live = seasonLive(ms);
@@ -501,7 +507,7 @@
     var a = el.dataset.act, key = el.dataset.key, n = +el.dataset.n;
     if (/-yes$/.test(a) && document.querySelector('.ask:not(.out)')) { var keepAsk = state.ask; closeAsk(function () { state.ask = keepAsk; act(el); }); return; }
     if (a === 'upd-yes') { updateNow(); return; }
-    if (a === 'season') { srSwitch(SR.view === SR.cur ? SR.past : SR.cur); return; }
+    if (a === 'season') { srSwitch(el.dataset.year || (SR.view === SR.cur ? SR.past : SR.cur)); return; }
     if (a === 'member') { state.open = state.open === key ? null : key; state.ask = null; if (!MANY || true) { /* reveals persist per card */ } }
     else if (a === 'notes') state.notes = !state.notes;
     else if (a === 'mreveal') setOne(state.shown, key + ':' + n);
@@ -711,8 +717,8 @@
     if (!cfg || !cfg.enabled || !WFULL.seasons || SR.on) return;
     var cur = String(cfg.current), years = Object.keys(WFULL.seasons).filter(function (y) { return y < cur; }).sort();
     if (!years.length) return;                       // no finished season to look back on yet
-    SR.on = true; SR.champ = null; SR.cfg = cfg; SR.cur = cur; SR.past = years[years.length - 1]; SR.view = (cfg.defaultView === 'past') ? SR.past : cur;
-    if (cfg.defaultView === 'past') { try { var sv = localStorage.getItem('core-wiki-season'); if (sv === cur || sv === SR.past) SR.view = sv; } catch (e) {} }   // bridge period only: reopen on whichever season they last chose
+    SR.on = true; SR.champ = null; SR.cfg = cfg; SR.cur = cur; SR.past = years[years.length - 1];
+    SR.view = seasonStarted() ? cur : SR.past;   // opens on 2026 until the first 2027 video is on the board, then on 2027 (a visitor's own pick isn't remembered, so this always holds)
     SR.crownAt = 'head';
     document.body.classList.add('sr-on');
     var yy = '\u2019' + SR.past.slice(2);
@@ -986,7 +992,7 @@
     setTimeout(function () { rows.forEach(function (r) { r.style.transition = ''; r.style.position = ''; r.style.zIndex = ''; var f = r.querySelector('.fill'); if (f) f.style.transition = ''; }); }, D + 40);
   }
 
-  function srRemember() { try { localStorage.setItem('core-wiki-season', SR.view); } catch (e) {} }
+  function srRemember() { }
 
   // ---------- start ----------
   var firstHeader = loadHeader().catch(function () { return null; });
