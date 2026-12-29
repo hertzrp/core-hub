@@ -106,18 +106,8 @@
     return { isLive: on.length > 0, on: on, text: text };
   }
 
-  // One platform live = red (the existing look). Several = a border that holds each platform's own color.
-  var RING_COLORS = { Twitch: '#9146FF', YouTube: 'var(--red)', Kick: '#0A8F2A' };
+  // Order platforms are listed in when someone streams on several at once.
   var RING_ORDER = ['Twitch', 'YouTube', 'Kick'];
-  function liveRing(on) {
-    var names = on.map(function (p) { return p.platform; }).filter(function (n) { return RING_COLORS[n]; });
-    names.sort(function (a, b) { return RING_ORDER.indexOf(a) - RING_ORDER.indexOf(b); });
-    if (names.length < 2) return '';
-    var cols = names.map(function (n) { return RING_COLORS[n]; });
-    var stops = names.length === 2 ? [0, 38, 62, 100] : [0, 22, 40, 60, 78, 100];
-    var seq = names.length === 2 ? [cols[0], cols[0], cols[1], cols[1]] : [cols[0], cols[0], cols[1], cols[1], cols[2], cols[2]];
-    return 'linear-gradient(135deg,' + seq.map(function (c, i) { return c + ' ' + stops[i] + '%'; }).join(',') + ')';
-  }
 
   // Viewers watching right now, summed over the platforms that are live (only platforms that report a number count).
   function viewerTotal(on) {
@@ -158,8 +148,7 @@
         : '';
       var vt = viewerTotal(li.on);
       var viewersHtml = vt ? '<div class="viewers" title="' + esc(vt.parts.map(function (p) { return p.platform + ' ' + p.viewers.toLocaleString('en-US'); }).join(' · ')) + '" aria-label="' + vt.total.toLocaleString('en-US') + ' watching now"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.7 9 1.5 12c1.2 3 5 7 10.5 7s9.3-4 10.5-7C21.3 9 17.5 5 12 5zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2.2a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/></svg>' + fmtViewers(vt.total) + '</div>' : '';
-      var ring = liveRing(li.on);
-      return '<article class="card' + (li.isLive ? ' live' : '') + (vt ? ' has-viewers' : '') + (ring ? ' multi" style="--ring:' + ring : '') + '">' + icon +
+      return '<article class="card' + (li.isLive ? ' live' : '') + (vt ? ' has-viewers' : '') + '">' + icon +
         '<div class="card-text"><div class="card-name">' + esc(m.name) + '</div><div class="card-status">' + esc(multi ? 'Multistreaming' : li.text) + '</div></div>' +
         (badges ? '<div class="badges">' + badges + '</div>' : '') + viewersHtml + pop + '</article>';
     }).join('');
@@ -339,8 +328,7 @@
       var first = li.on[0];
       pAv = '<a class="av-link" href="' + safeUrl(first.url) + '" target="_blank" rel="noopener" aria-label="Watch ' + esc(m.name) + ' on ' + esc(first.platform) + '">' + pAv + '</a>';
     }
-    var pRing = liveRing(li.on);
-    var profile = '<div class="profile' + (li.isLive ? ' live' : '') + (pRing ? ' multi" style="--ring:' + pRing : '') + '">' + pAv +
+    var profile = '<div class="profile' + (li.isLive ? ' live' : '') + '">' + pAv +
       '<div class="profile-main"><div class="profile-name"><h1>' + esc(m.name) + '</h1><span class="profile-status">' + esc(li.text) + '</span></div>' +
       '<p class="profile-tagline">' + esc(m.tagline) + '</p><div class="tags">' + (m.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div></div>' +
       '<div class="stats"><div><div class="stat-num">' + totalSubs(m) + '</div><div class="stat-label">YouTube subscribers' + esc(asOf) + '</div></div>' +

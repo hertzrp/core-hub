@@ -369,20 +369,13 @@ body { font-size: 14px; }
   [data-theme="dark"] .wiki-new-p { border-color: #0E0E11; }
 }
 
-/* Several platforms live: the border and picture ring hold each platform's own color (Twitch purple, YouTube red, Kick green). */
-.card.multi { border-width: 4px; border-color: transparent; animation: none; background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--ring) border-box; }
-.card.multi .card-av, .profile.multi .av { background: var(--ring); padding: 7px; box-shadow: none; }
-.card.multi .card-av img, .profile.multi .av img { border-radius: 50%; box-shadow: 0 0 0 3px var(--surface); }
-.profile.multi { border-width: 4px; border-color: transparent; background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--ring) border-box; }
 .badge.twitch { background: color-mix(in srgb, #772CE8 14%, transparent); color: #6A25CC; }
 [data-theme="dark"] .badge.twitch { color: #B28CFF; }
 .badge.kick { background: color-mix(in srgb, #0A8F2A 14%, transparent); color: #077A22; }
 [data-theme="dark"] .badge.kick { color: #4ADE6B; }
 /* Viewers watching right now, small, in the card's top right corner */
 .viewers { position: absolute; top: 10px; right: 12px; display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--red-text); background: color-mix(in srgb, var(--red) 12%, transparent); padding: 3px 8px; border-radius: 999px; line-height: 1; font-variant-numeric: tabular-nums; }
-.card.multi .viewers { top: 12px; right: 14px; }
 .card.has-viewers { padding-top: 38px; }
-.card.multi.has-viewers { padding-top: 36px; }
 .popover.pop-in { animation: popOut .26s cubic-bezier(.2, .9, .25, 1.15) both; }
 .popover.pop-in .watch { animation: popRow .26s cubic-bezier(.2, .9, .25, 1) both; animation-delay: calc(60ms + var(--i, 0) * 45ms); }
 @keyframes popOut { from { opacity: 0; scale: .4; } to { opacity: 1; scale: 1; } }
