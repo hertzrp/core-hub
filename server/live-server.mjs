@@ -9,9 +9,10 @@ import { readFile, writeFile, rename } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { access } from 'node:fs/promises';
-import { makeFetcher, checkTwitch, checkKick, checkYouTubeLive, resolveLive, validateConfig, setTwitchProvider, run as collect } from '../collector/collect.mjs';
+import { makeFetcher, checkTwitch, checkKick, checkYouTubeLive, resolveLive, validateConfig, setTwitchProvider, setKickProvider, run as collect } from '../collector/collect.mjs';
 import { helixFromEnv } from '../collector/twitch.mjs';
 import { youtubeApiFromEnv } from '../collector/youtube.mjs';
+import { kickApiFromEnv } from '../collector/kick.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -28,7 +29,10 @@ export async function pollOnce({ config, fetcher, state, slow, nowIso, ytApi = n
     if (m.twitch) jobs.push(checkTwitch(m.twitch, fetcher, health()).then((r) => { checks.Twitch = r; }));
     if (m.kick) jobs.push(checkKick(m.kick, fetcher, health()).then((r) => { checks.Kick = r; }));
     const viaApi = ytMap && ytMap.get(m.id);
-    if (viaApi && viaApi.status !== 'unknown') checks.YouTube = { status: viaApi.status, url: viaApi.url || (m.channels[0] ? `https://www.youtube.com/${m.channels[0].handle}/live` : null) };
+    if (viaApi && viaApi.status !== 'unknown') {
+      checks.YouTube = { status: viaApi.status, url: viaApi.url || (m.channels[0] ? `https://www.youtube.com/${m.channels[0].handle}/live` : null) };
+      if (Number.isFinite(viaApi.viewers)) checks.YouTube.viewers = viaApi.viewers;
+    }
     else if (slow && m.channels.length) jobs.push(checkYouTubeLive(m, fetcher, health(), {}, health()).then((r) => { checks.YouTube = r; }));
     await Promise.all(jobs);
     state.live[m.id] = resolveLive(m, checks, state.live[m.id], nowIso);
@@ -47,7 +51,8 @@ export async function pollTwitchOnce({ config, helix, state, nowIso }) {
     const status = answers.get(m.twitch.toLowerCase());
     if (!status) continue;
     const checks = (state.checks[m.id] = state.checks[m.id] || {});
-    checks.Twitch = status;
+    const v = status === 'live' && helix.viewers ? helix.viewers(m.twitch) : null;
+    checks.Twitch = Number.isFinite(v) ? { status, viewers: v } : status;
     state.live[m.id] = resolveLive(m, checks, state.live[m.id], nowIso);
   }
   state.generatedAt = nowIso;
@@ -116,6 +121,11 @@ async function main() {
   if (helix) setTwitchProvider(helix);
   console.log(helix ? 'Twitch: using the official API' : 'Twitch: using decapi.me (set TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET to use the official API)');
 
+  // Official Kick API (optional). Needs KICK_CLIENT_ID and KICK_CLIENT_SECRET; without them Kick is read from its website as before.
+  const kickApi = kickApiFromEnv(process.env, config.members.map((m) => m.kick).filter(Boolean));
+  if (kickApi) setKickProvider(kickApi);
+  console.log(kickApi ? 'Kick: using the official API' : 'Kick: reading the website (set KICK_CLIENT_ID and KICK_CLIENT_SECRET to use the official API)');
+
   // Official YouTube API (optional). Needs YOUTUBE_API_KEY; without it YouTube is read from the channels' /live pages.
   const ytApi = youtubeApiFromEnv(process.env, fetcher);
   console.log(ytApi ? 'YouTube: using the official API' : 'YouTube: reading /live pages (set YOUTUBE_API_KEY to use the official API)');
@@ -178,7 +188,7 @@ async function main() {
     }
     if (path === '/health') {
       res.writeHead(200, headers);
-      return res.end(JSON.stringify({ ok: true, generatedAt: state.generatedAt, dataGeneratedAt: data.st.generatedAt, dataLastRunAt: data.st.lastRunAt, dataLastError: data.st.lastError, youtubeSource: ytApi ? (ytApi.info.ok ? 'official API' : 'official API (last check failed, using /live pages)') : '/live pages', youtubeApiLastOkAt: ytApi ? ytApi.info.lastOkAt : null, youtubeApiLastError: ytApi ? ytApi.info.lastError : null, twitchSource: helix ? (helix.info.ok ? 'official API' : 'official API failing, using decapi.me') : 'decapi.me', twitchApiLastError: helix ? helix.info.lastError : null, twitchApiLastOkAt: helix ? helix.info.lastOkAt : null }));
+      return res.end(JSON.stringify({ ok: true, generatedAt: state.generatedAt, dataGeneratedAt: data.st.generatedAt, dataLastRunAt: data.st.lastRunAt, dataLastError: data.st.lastError, youtubeSource: ytApi ? (ytApi.info.ok ? 'official API' : 'official API (last check failed, using /live pages)') : '/live pages', youtubeApiLastOkAt: ytApi ? ytApi.info.lastOkAt : null, youtubeApiLastError: ytApi ? ytApi.info.lastError : null, kickSource: kickApi ? (kickApi.info.ok ? 'official API' : 'official API (last check failed, using website)') : 'website', kickApiLastOkAt: kickApi ? kickApi.info.lastOkAt : null, kickApiLastError: kickApi ? kickApi.info.lastError : null, twitchSource: helix ? (helix.info.ok ? 'official API' : 'official API failing, using decapi.me') : 'decapi.me', twitchApiLastError: helix ? helix.info.lastError : null, twitchApiLastOkAt: helix ? helix.info.lastOkAt : null }));
     }
     res.writeHead(404, headers); res.end('{"error":"not found"}');
   }).listen(PORT, HOST, () => console.log(`live server on http://${HOST}:${PORT}  (CORS origins ${ORIGINS.join(', ')})`));

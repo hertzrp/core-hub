@@ -564,3 +564,48 @@ test('live server: YouTube result comes from the official API, and the page chec
   await pollOnce({ config, fetcher, state: s2, slow: true, nowIso: '2026-12-29T20:00:00.000Z', ytApi: { checkAll: async () => null } });
   assert.equal(pageChecks, 1);                       // the API failed, so the page check ran
 });
+
+test('viewer counts: Twitch, YouTube and Kick numbers reach the live answer; hidden or missing counts are left out', async () => {
+  const { makeHelix } = await import('../collector/twitch.mjs');
+  const { viewersFromApi, makeYouTubeApi } = await import('../collector/youtube.mjs');
+  const { makeKickApi } = await import('../collector/kick.mjs');
+  const { checkTwitch, checkKick, setTwitchProvider, setKickProvider, resolveLive } = await import('../collector/collect.mjs');
+  const quietLog = { error() {}, log() {} };
+  const json = (o, status = 200) => ({ ok: status < 300, status, json: async () => o });
+
+  // Twitch
+  const hx = makeHelix({ clientId: 'i', clientSecret: 's', logins: ['aa', 'bb'], cacheMs: 0, log: quietLog, fetchFn: async (url) => url.includes('oauth2/token')
+    ? json({ access_token: 't', expires_in: 3600 }) : json({ data: [{ user_login: 'aa', type: 'live', viewer_count: 1234 }] }) });
+  setTwitchProvider(hx);
+  assert.deepEqual(await checkTwitch('aa', async () => ({ ok: false, status: 500, text: '' }), { ok: 0, failed: [] }), { status: 'live', viewers: 1234 });
+  assert.equal(await checkTwitch('bb', async () => ({ ok: false, status: 500, text: '' }), { ok: 0, failed: [] }), 'offline');
+  setTwitchProvider(null);
+
+  // YouTube: a video that hides its count is skipped; counts add up per member
+  const items = { items: [
+    { id: 'AAAAAAAAAAA', liveStreamingDetails: { actualStartTime: 't', concurrentViewers: '500' } },
+    { id: 'BBBBBBBBBBB', liveStreamingDetails: { actualStartTime: 't' } },
+    { id: 'CCCCCCCCCCC', liveStreamingDetails: { actualStartTime: 't', actualEndTime: 'e', concurrentViewers: '9' } }] };
+  assert.deepEqual([...viewersFromApi(items)], [['AAAAAAAAAAA', 500]]);
+  const feed = (id) => `<yt:videoId>${id}</yt:videoId>`;
+  const yt = makeYouTubeApi({ apiKey: 'k', log: quietLog, fetcher: async (url) => url.includes('/feeds/')
+    ? { ok: true, status: 200, text: feed('AAAAAAAAAAA') + feed('BBBBBBBBBBB') } : { ok: true, status: 200, text: JSON.stringify(items) } });
+  const got = await yt.checkAll([{ id: 'm', channels: [{ id: 'UC1' }] }]);
+  assert.equal(got.get('m').status, 'live'); assert.equal(got.get('m').viewers, 500);
+
+  // Kick
+  const kk = makeKickApi({ clientId: 'i', clientSecret: 's', slugs: ['ka', 'kb'], cacheMs: 0, log: quietLog, fetchFn: async (url) => url.includes('/oauth/token')
+    ? json({ access_token: 'x', expires_in: 3600 }) : json({ data: [{ slug: 'ka', stream: { is_live: true, viewer_count: 77 } }, { slug: 'kb', stream: { is_live: false, viewer_count: 0 } }] }) });
+  setKickProvider(kk);
+  assert.deepEqual(await checkKick('ka', async () => ({ ok: false, status: 500, text: '' }), { ok: 0, failed: [] }), { status: 'live', viewers: 77 });
+  assert.equal(await checkKick('kb', async () => ({ ok: false, status: 500, text: '' }), { ok: 0, failed: [] }), 'offline');
+  setKickProvider(null);
+  const down = makeKickApi({ clientId: 'i', clientSecret: 's', slugs: ['ka'], cacheMs: 0, log: quietLog, fetchFn: async () => json({}, 503) });
+  assert.equal(await down.refresh(), null);
+
+  // The live answer carries a count only for a platform that is live
+  const r = resolveLive({ twitch: 'a', kick: 'k' }, { Twitch: { status: 'live', viewers: 12.4 }, Kick: { status: 'offline', viewers: 5 }, YouTube: { status: 'live' } }, null, '2026-12-29T20:00:00Z');
+  assert.equal(r.platforms.find((p) => p.platform === 'Twitch').viewers, 12);
+  assert.equal('viewers' in r.platforms.find((p) => p.platform === 'Kick'), false);
+  assert.equal('viewers' in r.platforms.find((p) => p.platform === 'YouTube'), false);
+});

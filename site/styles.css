@@ -52,10 +52,15 @@ h1, h2, .wordmark, .stat-num { font-family: 'Space Grotesk', Inter, sans-serif; 
 .card.live .card-status { color: var(--red-text); }
 .badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; min-height: 0; }
 .badge { font-size: 11px; font-weight: 700; letter-spacing: .5px; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red-text); }
-.popover { position: absolute; top: 126px; left: 50%; transform: translateX(-50%); z-index: 10; width: 244px; max-width: calc(100vw - 24px); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px; box-shadow: 0 18px 40px rgba(0,0,0,.25); text-align: left; }
-.popover-head { display: flex; justify-content: space-between; align-items: center; padding: 2px 2px 6px 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
+/* Watch-on popover: opens under the picture that was pressed and grows out of it */
+.popover { position: absolute; top: 126px; left: 50%; translate: -50% 0; z-index: 10; width: 232px; max-width: calc(100vw - 16px); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 8px; box-shadow: 0 18px 44px rgba(0,0,0,.28); text-align: left; }
+.popover-head { display: flex; justify-content: space-between; align-items: center; padding: 0 0 2px 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.ph-title { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.ph-title b { color: var(--text); font-weight: 800; }
 .popover-close { background: none; border: none; color: var(--muted); font-size: 20px; width: 36px; height: 36px; cursor: pointer; border-radius: 8px; }
-.watch { display: flex; align-items: center; gap: 10px; padding: 12px; min-height: 44px; border-radius: 10px; background: var(--chip); margin-top: 6px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.watch { display: flex; align-items: center; gap: 9px; padding: 8px 10px; min-height: 44px; border-radius: 11px; background: var(--chip); margin-top: 4px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.w-name { flex: 1; }
+.w-count { display: flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 .watch:hover { outline: 2px solid var(--red); }
 .plat { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 
@@ -154,7 +159,6 @@ body { font-size: 14px; }
 .card.live .card-av { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--red); }
 .card-name { font-size: 14px; margin-top: 2px; }
 .card-sub, .card-status { font-size: 11px; }
-.popover { top: 92px; }
 .filters { gap: 4px; padding: 6px; margin-bottom: 22px; border-radius: 14px; }
 .tab { min-height: 60px; padding: 8px 6px; gap: 5px; font-size: 12px; }
 .tab .av { width: 28px; height: 28px; }
@@ -310,7 +314,7 @@ body { font-size: 14px; }
   .card-av { width: 56px; height: 56px; }
   .card-name { font-size: clamp(9px, 12.5cqi, 13px); }
   .card-sub { font-size: 11px; }
-  .popover { top: 90px; width: 200px; }
+  .popover { width: 212px; }
   .filters { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; padding: 5px; }
 }
 
@@ -374,3 +378,13 @@ body { font-size: 14px; }
 [data-theme="dark"] .badge.twitch { color: #B28CFF; }
 .badge.kick { background: color-mix(in srgb, #0A8F2A 14%, transparent); color: #077A22; }
 [data-theme="dark"] .badge.kick { color: #4ADE6B; }
+/* Viewers watching right now, small, in the card's top right corner */
+.viewers { position: absolute; top: 10px; right: 12px; display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--red-text); background: color-mix(in srgb, var(--red) 12%, transparent); padding: 3px 8px; border-radius: 999px; line-height: 1; font-variant-numeric: tabular-nums; }
+.card.multi .viewers { top: 12px; right: 14px; }
+.card.has-viewers { padding-top: 38px; }
+.card.multi.has-viewers { padding-top: 36px; }
+.popover.pop-in { animation: popOut .26s cubic-bezier(.2, .9, .25, 1.15) both; }
+.popover.pop-in .watch { animation: popRow .26s cubic-bezier(.2, .9, .25, 1) both; animation-delay: calc(60ms + var(--i, 0) * 45ms); }
+@keyframes popOut { from { opacity: 0; scale: .4; } to { opacity: 1; scale: 1; } }
+@keyframes popRow { from { opacity: 0; translate: 0 -6px; } to { opacity: 1; translate: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .popover.pop-in, .popover.pop-in .watch { animation: none; } }

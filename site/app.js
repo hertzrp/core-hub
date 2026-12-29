@@ -119,6 +119,18 @@
     return 'linear-gradient(135deg,' + seq.map(function (c, i) { return c + ' ' + stops[i] + '%'; }).join(',') + ')';
   }
 
+  // Viewers watching right now, summed over the platforms that are live (only platforms that report a number count).
+  function viewerTotal(on) {
+    var known = on.filter(function (p) { return typeof p.viewers === 'number' && isFinite(p.viewers) && p.viewers >= 0; });
+    if (!known.length) return null;
+    return { total: known.reduce(function (a, p) { return a + p.viewers; }, 0), parts: known };
+  }
+  function fmtViewers(n) {
+    if (n >= 100000) return Math.round(n / 1000) + 'K';
+    if (n >= 10000) return (Math.round(n / 100) / 10).toString().replace(/\.0$/, '') + 'K';
+    return n.toLocaleString('en-US');
+  }
+
   // ---------- render: streamer cards ----------
   function renderStreamers() {
     var d = state.data;
@@ -136,23 +148,38 @@
         ? '<button type="button" class="av card-av" data-action="popover" data-id="' + esc(m.id) + '" aria-haspopup="dialog" aria-expanded="' + (state.openPopover === m.id) + '" aria-label="' + esc(label) + '">' + avInner + '</button>'
         : '<a class="av card-av" href="' + safeUrl(li.isLive ? li.on[0].url : offUrl) + '" target="_blank" rel="noopener" aria-label="' + esc(label) + '">' + avInner + '</a>';
       var badges = li.on.map(function (p) { return '<span class="badge' + (multi && (p.platform === 'Twitch' || p.platform === 'Kick') ? ' ' + p.platform.toLowerCase() : '') + '">' + esc(p.platform.toUpperCase()) + '</span>'; }).join('');
+      var eye = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.7 9 1.5 12c1.2 3 5 7 10.5 7s9.3-4 10.5-7C21.3 9 17.5 5 12 5zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2.2a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/></svg>';
       var pop = multi && state.openPopover === m.id
-        ? '<div class="popover" role="dialog" aria-label="Choose where to watch ' + esc(m.name) + '"><div class="popover-head"><span>Live on ' + li.on.length + ' platforms</span><button type="button" class="popover-close" data-action="popover" data-id="' + esc(m.id) + '" aria-label="Close">×</button></div>' +
-          li.on.map(function (p) { return '<a class="watch" href="' + safeUrl(p.url) + '" target="_blank" rel="noopener">' + appIcon(p.platform) + 'Watch on ' + esc(p.platform) + '</a>'; }).join('') + '</div>'
+        ? '<div class="popover" role="dialog" aria-label="Choose where to watch ' + esc(m.name) + '"><div class="popover-head"><span class="ph-title">' + (viewerTotal(li.on) ? eye + '<b>' + fmtViewers(viewerTotal(li.on).total) + '</b> watching' : 'Live on ' + li.on.length + ' platforms') + '</span><button type="button" class="popover-close" data-action="popover" data-id="' + esc(m.id) + '" aria-label="Close">×</button></div>' +
+          li.on.map(function (p, k) {
+            var has = typeof p.viewers === 'number' && isFinite(p.viewers);
+            return '<a class="watch" style="--i:' + k + '" href="' + safeUrl(p.url) + '" target="_blank" rel="noopener">' + appIcon(p.platform) + '<span class="w-name">' + esc(p.platform) + '</span><span class="w-count">' + (has ? eye + p.viewers.toLocaleString('en-US') : 'Live') + '</span></a>';
+          }).join('') + '</div>'
         : '';
+      var vt = viewerTotal(li.on);
+      var viewersHtml = vt ? '<div class="viewers" title="' + esc(vt.parts.map(function (p) { return p.platform + ' ' + p.viewers.toLocaleString('en-US'); }).join(' · ')) + '" aria-label="' + vt.total.toLocaleString('en-US') + ' watching now"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.7 9 1.5 12c1.2 3 5 7 10.5 7s9.3-4 10.5-7C21.3 9 17.5 5 12 5zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2.2a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/></svg>' + fmtViewers(vt.total) + '</div>' : '';
       var ring = liveRing(li.on);
-      return '<article class="card' + (li.isLive ? ' live' : '') + (ring ? ' multi" style="--ring:' + ring : '') + '">' + icon +
+      return '<article class="card' + (li.isLive ? ' live' : '') + (vt ? ' has-viewers' : '') + (ring ? ' multi" style="--ring:' + ring : '') + '">' + icon +
         '<div class="card-text"><div class="card-name">' + esc(m.name) + '</div><div class="card-status">' + esc(multi ? 'Multistreaming' : li.text) + '</div></div>' +
-        (badges ? '<div class="badges">' + badges + '</div>' : '') + pop + '</article>';
+        (badges ? '<div class="badges">' + badges + '</div>' : '') + viewersHtml + pop + '</article>';
     }).join('');
 
-    // Keep the watch-on popover fully on screen when its card sits at the edge.
+    // Place the watch-on popover under the picture that was pressed, keep it on screen, and make it grow out of that picture.
     var popEl = document.querySelector('#streamers .popover');
     if (popEl) {
-      var pr = popEl.getBoundingClientRect(), vw = document.documentElement.clientWidth, dx = 0;
+      var cardEl = popEl.parentNode, avEl = cardEl.querySelector('.card-av');
+      var cr = cardEl.getBoundingClientRect(), ar = avEl.getBoundingClientRect();
+      popEl.style.top = Math.round(ar.bottom - cr.top + 8) + 'px';
+      var vw = document.documentElement.clientWidth, dx = 0;
+      popEl.style.translate = '-50% 0';
+      var pr = popEl.getBoundingClientRect();
       if (pr.right > vw - 8) dx = vw - 8 - pr.right;
       if (pr.left + dx < 8) dx = 8 - pr.left;
-      if (dx) popEl.style.transform = 'translateX(calc(-50% + ' + Math.round(dx) + 'px))';
+      if (dx) popEl.style.translate = 'calc(-50% + ' + Math.round(dx) + 'px) 0';
+      var pr2 = popEl.getBoundingClientRect();
+      popEl.style.transformOrigin = Math.round(ar.left + ar.width / 2 - pr2.left) + 'px ' + Math.round(ar.top + ar.height / 2 - pr2.top) + 'px';
+      if (state.popFresh === state.openPopover) popEl.classList.add('pop-in');
+      state.popFresh = null;
     }
 
     var liveN = d.members.filter(function (m) { return liveInfo(m).isLive; }).length;
@@ -531,7 +558,7 @@
     }
     var id = el.getAttribute('data-id');
     var action = el.getAttribute('data-action');
-    if (action === 'popover') { state.openPopover = state.openPopover === id ? null : id; renderStreamers(); }
+    if (action === 'popover') { state.openPopover = state.openPopover === id ? null : id; state.popFresh = state.openPopover; renderStreamers(); }
     else if (action === 'filter') { setFilter(id, true); scrollToVideos(); }
     else if (action === 'core-page') { goCorePage(id); }
     else if (action === 'row') {

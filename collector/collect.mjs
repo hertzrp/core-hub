@@ -338,7 +338,11 @@ export function setTwitchProvider(p) { twitchProvider = p || null; }
 export async function checkTwitch(login, fetcher, health) {
   if (twitchProvider) {
     const s = await twitchProvider.status(login).catch(() => null);
-    if (s) { health.ok++; return s; }
+    if (s) {
+      health.ok++;
+      const v = s === 'live' && twitchProvider.viewers ? twitchProvider.viewers(login) : null;
+      return Number.isFinite(v) ? { status: s, viewers: v } : s;
+    }
   }
   const res = await fetcher(`https://decapi.me/twitch/uptime/${encodeURIComponent(login)}`);
   const status = res.ok ? parseDecapiUptime(res.text) : 'unknown';
@@ -347,7 +351,15 @@ export async function checkTwitch(login, fetcher, health) {
   return status;
 }
 
+// Optional official Kick checker (collector/kick.mjs). Asked first; the old page check is the fallback.
+let kickProvider = null;
+export function setKickProvider(p) { kickProvider = p || null; }
+
 export async function checkKick(slug, fetcher, health) {
+  if (kickProvider) {
+    const r = await kickProvider.result(slug).catch(() => null);
+    if (r && r.status) { health.ok++; return Number.isFinite(r.viewers) && r.status === 'live' ? { status: r.status, viewers: r.viewers } : r.status; }
+  }
   const res = await fetcher(`https://kick.com/api/v2/channels/${encodeURIComponent(slug)}`);
   const status = res.ok ? parseKickChannel(res.text) : 'unknown';
   if (status === 'unknown') health.failed.push({ slug, status: res.status, error: res.error || 'blocked or unreadable' });
@@ -447,7 +459,10 @@ export function resolveLive(member, checks, prevLive, nowIso) {
       const fresh = prev && prev.checkedAt && now - Date.parse(prev.checkedAt) < LIVE_GRACE_MIN * 60_000;
       if (fresh) { status = prev.status; checkedAt = prev.checkedAt; if (prev.url) url = prev.url; }
     }
-    platforms.push({ platform, url, status, checkedAt });
+    const entry = { platform, url, status, checkedAt };
+    // Viewers are only shown for a platform that is live right now (never carried over from an older check).
+    if (status === 'live' && r.status === 'live' && Number.isFinite(r.viewers)) entry.viewers = Math.max(0, Math.round(r.viewers));
+    platforms.push(entry);
   }
   const liveOn = platforms.filter((p) => p.status === 'live');
   // Live anywhere → live. Otherwise one confirmed "offline" is enough; "unknown" only if nothing answered.

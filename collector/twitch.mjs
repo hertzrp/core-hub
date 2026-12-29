@@ -10,7 +10,7 @@ export function makeHelix({ clientId, clientSecret, logins, fetchFn = fetch, now
   const names = [...new Set((logins || []).map((l) => String(l).toLowerCase()))];
   const info = { source: 'helix', ok: false, lastOkAt: null, lastError: null };
   let token = null, tokenExpires = 0;
-  let cache = null, cacheAt = 0, inflight = null;
+  let cache = null, cacheAt = 0, inflight = null, counts = new Map();
 
   const timeout = () => AbortSignal.timeout(8000);
 
@@ -34,7 +34,9 @@ export function makeHelix({ clientId, clientSecret, logins, fetchFn = fetch, now
     if (!res.ok) throw new Error(`streams request failed (${res.status})`);
     const j = await res.json();
     if (!j || !Array.isArray(j.data)) throw new Error('unexpected streams response');
-    const live = new Set(j.data.filter((s) => s && s.type === 'live').map((s) => String(s.user_login).toLowerCase()));
+    const liveRows = j.data.filter((s) => s && s.type === 'live');
+    const live = new Set(liveRows.map((s) => String(s.user_login).toLowerCase()));
+    counts = new Map(liveRows.filter((s) => Number.isFinite(Number(s.viewer_count))).map((s) => [String(s.user_login).toLowerCase(), Number(s.viewer_count)]));
     return new Map(names.map((n) => [n, live.has(n) ? 'live' : 'offline']));
   }
 
@@ -65,7 +67,10 @@ export function makeHelix({ clientId, clientSecret, logins, fetchFn = fetch, now
     return cache ? (cache.get(key) ?? null) : null;
   }
 
-  return { refresh, status, info, logins: names };
+  // Viewers watching right now (a number), or null when not live or not reported.
+  const viewers = (login) => (counts.has(String(login).toLowerCase()) ? counts.get(String(login).toLowerCase()) : null);
+
+  return { refresh, status, viewers, info, logins: names };
 }
 
 // Builds a checker from environment variables, or null when they are not set.

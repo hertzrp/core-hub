@@ -30,6 +30,17 @@ export function liveIdsFromApi(json) {
   return live;
 }
 
+// Viewers per live video: Map(videoId -> number). A video that hides its count is left out.
+export function viewersFromApi(json) {
+  const out = new Map();
+  for (const v of (json && Array.isArray(json.items) ? json.items : [])) {
+    const d = v && v.liveStreamingDetails;
+    const n = d && d.actualStartTime && !d.actualEndTime ? Number(d.concurrentViewers) : NaN;
+    if (v && v.id && Number.isFinite(n)) out.set(v.id, n);
+  }
+  return out;
+}
+
 export function makeYouTubeApi({ apiKey, fetcher, log = console }) {
   const info = { source: 'youtube-api', ok: false, lastOkAt: null, lastError: null };
 
@@ -54,6 +65,7 @@ export function makeYouTubeApi({ apiKey, fetcher, log = console }) {
 
     const ids = [...owner.keys()];
     const liveBy = new Map();           // memberId -> first live videoId
+    const viewersBy = new Map();        // memberId -> viewers across all of their live videos
     let apiFailed = false;
     for (let i = 0; i < ids.length; i += BATCH) {
       const chunk = ids.slice(i, i + BATCH);
@@ -68,12 +80,17 @@ export function makeYouTubeApi({ apiKey, fetcher, log = console }) {
       let json = null;
       try { json = JSON.parse(res.text); } catch { apiFailed = true; info.lastError = 'unreadable API response'; break; }
       for (const vid of liveIdsFromApi(json)) { const mid = owner.get(vid); if (mid && !liveBy.has(mid)) liveBy.set(mid, vid); }
+      for (const [vid, n] of viewersFromApi(json)) { const mid = owner.get(vid); if (mid) viewersBy.set(mid, (viewersBy.get(mid) || 0) + n); }
     }
     if (apiFailed) return null;         // caller falls back to the page check
 
     for (const m of members) {
       const f = feedOk.get(m.id);
-      if (liveBy.has(m.id)) result.set(m.id, { status: 'live', url: `https://www.youtube.com/watch?v=${liveBy.get(m.id)}` });
+      if (liveBy.has(m.id)) {
+        const r = { status: 'live', url: `https://www.youtube.com/watch?v=${liveBy.get(m.id)}` };
+        if (viewersBy.has(m.id)) r.viewers = viewersBy.get(m.id);
+        result.set(m.id, r);
+      }
       else if (f.total && f.ok === f.total) result.set(m.id, { status: 'offline' });
       else if (f.ok > 0) result.set(m.id, { status: 'offline' });   // some feeds answered and none show a live stream
       else result.set(m.id, { status: 'unknown' });
