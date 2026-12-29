@@ -713,7 +713,7 @@
     if (!years.length) return;                       // no finished season to look back on yet
     SR.on = true; SR.champ = null; SR.cfg = cfg; SR.cur = cur; SR.past = years[years.length - 1]; SR.view = (cfg.defaultView === 'past') ? SR.past : cur;
     if (cfg.defaultView === 'past') { try { var sv = localStorage.getItem('core-wiki-season'); if (sv === cur || sv === SR.past) SR.view = sv; } catch (e) {} }   // bridge period only: reopen on whichever season they last chose
-    SR.crownAt = SR.view === cur ? 'head' : 'row';
+    SR.crownAt = 'head';
     document.body.classList.add('sr-on');
     var yy = '\u2019' + SR.past.slice(2);
     srCrown = document.createElement('div'); srCrown.className = 'sr-crown'; srCrown.setAttribute('role', 'img');
@@ -765,9 +765,9 @@
     var champ = srChampion(), from = null;
     if (SR.champ && champ && champ !== SR.champ && SR.view === SR.cur && !srCalm()) from = srHome('head', SR.champ);   // someone new took the lead: the crown flies head to head
     SR.champ = champ || SR.champ;
-    SR.crownAt = SR.view === SR.cur ? 'head' : 'row';
+    SR.crownAt = 'head';   // the 2026 champion's crown stays on his head in both views
     srLayoutReact();
-    if (!SR.flying && !SR.morphing) srSetForm(SR.crownAt === 'head' ? 'b' : 'a');
+    if (!SR.flying && !SR.morphing) srSetForm('b');
     var h = srHome(SR.crownAt); srCrown.style.visibility = h ? 'visible' : 'hidden';
     if (h && from && !SR.flying) { srPut(from); SR.flying = true; srFly('head', 700, from).then(function () { SR.flying = false; srPlace(); }); return; }
     if (h && !SR.flying) srPut(h);
@@ -958,70 +958,32 @@
     });
   }
   function srLevel(pill, v) { pill.style.setProperty('--lv', Math.max(0, Math.min(1, v))); pill.classList.toggle('full', v > .5); pill.classList.toggle('empty', v <= .02); }
-  async function srSwitch(target) {
-    if (!SR.on || SR.busy || SR.view === target) return;
+  // Quick switch: the board re-renders at once and the rows slide to their new order while the bars and numbers settle (about a quarter of a second).
+  function srSwitch(target) {
+    if (!SR.on || SR.view === target) return;
     state.open = null; state.ask = null; state.rounds = null;
-    if (srCalm()) { SR.view = target; srRemember(); renderTitle(); render(); return; }
-    render();
-    var pill = $('season-pill'), cap = root.querySelector('.season-cap'); if (!pill) { SR.view = target; renderTitle(); render(); return; }
-    SR.busy = true; pill.disabled = true; srShowTip(false);
-    try { localStorage.setItem('core-wiki-season', target); } catch (e) {}   // remembered the moment the pill is pressed, so a reload mid-animation still lands on the new season
-    var toPast = target !== SR.cur, ms = seasonMembersOf(target), msFrom = seasonMembersOf(SR.view);
-    var lead = ms[0].videoWins || 1, byKey = {}; ms.forEach(function (m) { byKey[m.key] = m; });
-    var rowsEl = Array.prototype.slice.call(root.querySelectorAll('.lb-row')), cells = [];
-    rowsEl.forEach(function (row) { srCells(row).forEach(function (c) { c.row = row; c.m = byKey[row.dataset.key]; c.arrived = 0; c.swapped = false; cells.push(c); }); });
-    var PER = 9, total = cells.length * PER;
-    cells.forEach(function (c) {
-      c.el.classList.add('sr-cell'); var cl = document.createElement('span'); cl.className = 'sr-cloud'; c.el.appendChild(cl); c.cloud = cl;
+    var oldTop = {}, oldW = {};
+    Array.prototype.forEach.call(root.querySelectorAll('.lb-row'), function (r) {
+      oldTop[r.dataset.key] = r.getBoundingClientRect().top;
+      var f = r.querySelector('.fill'); oldW[r.dataset.key] = f ? f.style.width : '0%';
     });
-    cap.innerHTML = capHtml(target);
-    pill.setAttribute('aria-pressed', String(toPast));
-    function swap(c) { srSetCell(c.row, c, c.m, lead); }
-    var crownDone, reorderDone = null;
-    if (toPast) {
-      pill.classList.add('pour'); await srSleep(200);
-      var emitted = 0, finished = 0, crownSent = false, now0 = performance.now(), pr = pill.getBoundingClientRect();
-      cells.forEach(function (c) {
-        for (var n = 0; n < PER; n++) (function () {
-          srP.push({ dir: 'out', t0: now0 + Math.random() * 700 * srSlow, jx: srRand(.2, .8), jy: srRand(.25, .75), target: function () { return c.el; },
-            sx: pr.left + pr.width * srRand(.15, .85), sy: pr.top + pr.height * srRand(.5, .95),
-            vx: Math.cos(srRand(-.4, .9)) * srRand(120, 330) * .8, vy: -Math.abs(Math.sin(srRand(-.4, .9))) * srRand(120, 330) * .7 - 40,
-            tA: srRand(180, 300) * srSlow, tB: srRand(700, 1100) * srSlow, bx: srRand(-90, 90), by: srRand(-140, -30), r: srRand(1.8, 3.8), col: SR_GOLD[(Math.random() * 5) | 0],
-            start: function () { emitted++; srLevel(pill, 1 - emitted / total); },
-            end: function () {
-              c.arrived++; var f = c.arrived / PER; finished++;
-              if (!c.swapped) { c.cloud.style.opacity = Math.min(1, f * 1.15); c.cloud.style.transform = 'scale(' + (.7 + .5 * f) + ')'; }
-              if (f >= .78 && !c.swapped) { c.swapped = true; swap(c); setTimeout(function () { c.cloud.classList.add('fade'); c.cloud.style.opacity = 0; c.cloud.style.transform = 'scale(1.5)'; }, 140 * srSlow); }
-            } });
-        })();
-      });
-      srKick(); await srSleep(650); pill.classList.remove('pour');
-      await srWaitP();
-      cells.forEach(function (c) { if (!c.swapped) { c.swapped = true; swap(c); c.cloud.classList.add('fade'); c.cloud.style.opacity = 0; } });   // every number has changed
-      await srBeat(1000);                                                                                                                      // a beat to take it in, then the rows move
-      reorderDone = srReorder(ms); crownDone = srFly('row', 1000);
-      await Promise.all([reorderDone, crownDone]); await srSleep(450);
-    } else {
-      cells.forEach(function (c, i) { setTimeout(function () { c.cloud.style.opacity = 1; c.cloud.style.transform = 'scale(1.1)'; }, (i % 6) * 40 * srSlow + 20); });
-      crownDone = srFly('head', 1000); await srSleep(420);
-      cells.forEach(swap);
-      var back = 0, left = 0, now1 = performance.now();
-      cells.forEach(function (c) { c.left = PER;
-        for (var n = 0; n < PER; n++) (function () {
-          var r = c.el.getBoundingClientRect(), th = Math.random() * 6.2832, sp = srRand(160, 380);
-          srP.push({ dir: 'in', t0: now1 + Math.random() * 650 * srSlow, jx: srRand(.15, .85), jy: srRand(.3, .8), target: function () { return pill; },
-            sx: r.left + r.width * srRand(.3, .7), sy: r.top + r.height * srRand(.3, .7), vx: Math.cos(th) * sp, vy: Math.sin(th) * sp,
-            tA: srRand(160, 260) * srSlow, tB: srRand(650, 1050) * srSlow, bx: srRand(-110, 110), by: srRand(-120, 40), r: srRand(1.8, 3.8), col: SR_GOLD[(Math.random() * 5) | 0],
-            start: function () { c.left--; var f = c.left / PER; c.cloud.style.opacity = f; c.cloud.style.transform = 'scale(' + (.6 + .5 * f) + ')'; },
-            end: function () { back++; srLevel(pill, back / total); } });
-        })();
-      });
-      srKick(); await srWaitP(); await crownDone; srLevel(pill, 1);
-      await srBeat(1000); await srReorder(ms);   // a second after the particles land, then the rows cascade
-      pill.classList.add('pulse'); await srSleep(260); pill.classList.remove('pulse');
-    }
-    SR.view = target; SR.busy = false; SR.crownAt = toPast ? 'row' : 'head'; srRemember();
-    renderTitle(); render();
+    SR.view = target; srRemember(); srShowTip(false); renderTitle(); render();
+    var pill = $('season-pill'); if (pill) { pill.classList.add('pulse'); setTimeout(function () { pill.classList.remove('pulse'); }, 220); }
+    if (srCalm()) return;
+    var rows = Array.prototype.slice.call(root.querySelectorAll('.lb-row')), D = 260;
+    rows.forEach(function (r) {
+      var k = r.dataset.key, f = r.querySelector('.fill'), nw = f ? f.style.width : '0%', dy = (oldTop[k] || 0) - r.getBoundingClientRect().top;
+      if (f && oldW[k] != null) { f.style.transition = 'none'; f.style.width = oldW[k]; }
+      if (dy) { r.style.transition = 'none'; r.style.transform = 'translateY(' + dy + 'px)'; r.style.position = 'relative'; r.style.zIndex = '2'; }
+      r._nw = nw;
+    });
+    void root.offsetHeight;
+    rows.forEach(function (r) {
+      var f = r.querySelector('.fill');
+      if (f) { f.style.transition = 'width ' + D + 'ms cubic-bezier(.2,.8,.2,1)'; f.style.width = r._nw; }
+      r.style.transition = 'transform ' + D + 'ms cubic-bezier(.2,.8,.2,1)'; r.style.transform = '';
+    });
+    setTimeout(function () { rows.forEach(function (r) { r.style.transition = ''; r.style.position = ''; r.style.zIndex = ''; var f = r.querySelector('.fill'); if (f) f.style.transition = ''; }); }, D + 40);
   }
 
   function srRemember() { try { localStorage.setItem('core-wiki-season', SR.view); } catch (e) {} }
