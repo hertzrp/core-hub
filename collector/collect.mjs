@@ -365,8 +365,15 @@ export function parseYouTubeLive(html, channelId) {
   const h = String(html || '');
   const canon = (h.match(/<link rel="canonical" href="([^"]+)"/) || [])[1] || '';
   if (canon.includes(`/channel/${channelId}`)) return { status: 'offline' };
-  const vid = (canon.match(/watch\?v=([\w-]{11})/) || [])[1];
-  if (!vid) return { status: 'unknown' }; // consent page, bot check, layout change
+  let vid = (canon.match(/watch\?v=([\w-]{11})/) || [])[1];
+  // Some pages (seen from the server) carry a canonical link that reads "undefined"; the stream's own
+  // details are still in the page data, so read the video and its live flag from there.
+  const vd = h.match(/"videoDetails":\{"videoId":"([\w-]{11})"(.{0,600}?)"isLive":true/s);
+  if (!vid && vd) vid = vd[1];
+  if (!vid) {
+    // A real YouTube page with no stream in it is a channel that isn't live; anything else (consent page, bot check) is unknown.
+    return /ytInitialData/.test(h) && !/"videoDetails":\{"videoId"/.test(h) ? { status: 'offline' } : { status: 'unknown' };
+  }
   if (/"isUpcoming":true/.test(h)) return { status: 'offline' };
   if (/"isLive":true/.test(h) || /"isLiveNow":true/.test(h)) return { status: 'live', videoId: vid };
   return { status: 'offline' }; // a watch page that isn't live (e.g. a stream that just ended)

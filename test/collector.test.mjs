@@ -83,6 +83,11 @@ test('YouTube /live page: live, offline, upcoming and unreadable', () => {
   assert.equal(parseYouTubeLive('<link rel="canonical" href="https://www.youtube.com/channel/UCabc">', id).status, 'offline');
   assert.equal(parseYouTubeLive('<link rel="canonical" href="https://www.youtube.com/watch?v=4t4AQ15yj1M">"isUpcoming":true', id).status, 'offline');
   assert.equal(parseYouTubeLive('<html>Before you continue to YouTube</html>', id).status, 'unknown');
+  // Canonical link reads "undefined" (seen from the server): the stream is read from the page data instead.
+  const undef = '<link rel="canonical" href="undefined">{"videoDetails":{"videoId":"ZutkYexO-Ck","title":"x","lengthSeconds":"0","isLive":true,"isLiveContent":true}}';
+  assert.deepEqual(parseYouTubeLive(undef, id), { status: 'live', videoId: 'ZutkYexO-Ck' });
+  assert.equal(parseYouTubeLive('<link rel="canonical" href="undefined">var ytInitialData = {"header":{}}', id).status, 'offline');
+  assert.equal(parseYouTubeLive('<link rel="canonical" href="undefined"><html>nothing useful</html>', id).status, 'unknown');
 });
 
 test('a failed live check keeps the last known status for 15 minutes, then says unknown', () => {
@@ -496,4 +501,66 @@ test('video length: the CORE archive keeps lengths from the page and from earlie
   assert.equal(out.find((v) => v.id === 'a1').views, 12, 'exact RSS data still wins');
   const fallback = buildArchive({ page: null, rss: [], prevArchive: out });
   assert.deepEqual(fallback.map((v) => v.duration), [60, 100, 200], 'lengths survive when the page cannot be read');
+});
+
+
+// ---------- YouTube official API ----------
+import { parseFeedIds, liveIdsFromApi, makeYouTubeApi } from '../collector/youtube.mjs';
+
+test('YouTube feed: newest video ids, no duplicates, limited', () => {
+  const xml = ['AAAAAAAAAAA', 'BBBBBBBBBBB', 'AAAAAAAAAAA', 'CCCCCCCCCCC', 'DDDDDDDDDDD', 'EEEEEEEEEEE']
+    .map((i) => `<entry><yt:videoId>${i}</yt:videoId></entry>`).join('');
+  assert.deepEqual(parseFeedIds(xml), ['AAAAAAAAAAA', 'BBBBBBBBBBB', 'CCCCCCCCCCC', 'DDDDDDDDDDD']);
+  assert.deepEqual(parseFeedIds(''), []);
+});
+
+test('YouTube API: live means started and not ended', () => {
+  const live = liveIdsFromApi({ items: [
+    { id: 'LIVE0000001', liveStreamingDetails: { actualStartTime: '2026-12-29T06:00:00Z' } },
+    { id: 'ENDED000002', liveStreamingDetails: { actualStartTime: '2026-12-28T06:00:00Z', actualEndTime: '2026-12-28T09:00:00Z' } },
+    { id: 'UPCOMING003', liveStreamingDetails: { scheduledStartTime: '2026-12-30T06:00:00Z' } },
+    { id: 'PLAIN000004' },
+  ] });
+  assert.deepEqual([...live], ['LIVE0000001']);
+  assert.equal(liveIdsFromApi(null).size, 0);
+});
+
+test('YouTube API: one batched check for all members, with a failure fallback', async () => {
+  const feeds = { UCaaa: ['LIVE0000001', 'OLD00000002'], UCbbb: ['OLD00000003'], UCccc: [] };
+  const calls = [];
+  const fetcher = async (url) => {
+    calls.push(url);
+    const f = url.match(/channel_id=(\w+)/);
+    if (f) return { ok: true, status: 200, text: (feeds[f[1]] || []).map((i) => `<yt:videoId>${i}</yt:videoId>`).join('') };
+    const ids = decodeURIComponent(url.match(/[?&]id=([^&]+)/)[1]).split(',');
+    return { ok: true, status: 200, text: JSON.stringify({ items: ids.map((id) => id === 'LIVE0000001'
+      ? { id, liveStreamingDetails: { actualStartTime: 'x' } } : { id, liveStreamingDetails: { actualStartTime: 'x', actualEndTime: 'y' } }) }) };
+  };
+  const members = [{ id: 'a', channels: [{ id: 'UCaaa' }] }, { id: 'b', channels: [{ id: 'UCbbb' }, { id: 'UCccc' }] }];
+  const api = makeYouTubeApi({ apiKey: 'KEY', fetcher });
+  const res = await api.checkAll(members, '2026-12-29T20:00:00.000Z');
+  assert.deepEqual(res.get('a'), { status: 'live', url: 'https://www.youtube.com/watch?v=LIVE0000001' });
+  assert.equal(res.get('b').status, 'offline');
+  assert.equal(calls.filter((u) => u.includes('googleapis.com')).length, 1);   // one videos request for everyone
+  assert.equal(api.info.ok, true);
+  // API failure -> null, so the caller uses the page check instead
+  const bad = makeYouTubeApi({ apiKey: 'KEY', fetcher: async (u) => (u.includes('googleapis') ? { ok: false, status: 403, text: '' } : fetcher(u)) });
+  assert.equal(await bad.checkAll(members), null);
+  assert.match(bad.info.lastError, /403/);
+});
+
+test('live server: YouTube result comes from the official API, and the page check is the backup', async () => {
+  const { pollOnce } = await import('../server/live-server.mjs');
+  const config = { members: [{ id: 'a', channels: [{ id: 'UCaaa', handle: '@aaa' }] }] };
+  let pageChecks = 0;
+  const fetcher = async (url) => { if (url.includes('/live')) pageChecks++; return { ok: false, status: 500, text: '' }; };
+  const live = { checkAll: async () => new Map([['a', { status: 'live', url: 'https://www.youtube.com/watch?v=LIVE0000001' }]]) };
+  const s1 = { checks: {}, live: {}, generatedAt: null };
+  await pollOnce({ config, fetcher, state: s1, slow: true, nowIso: '2026-12-29T20:00:00.000Z', ytApi: live });
+  assert.equal(s1.live.a.status, 'live');
+  assert.equal(s1.live.a.platforms[0].url, 'https://www.youtube.com/watch?v=LIVE0000001');
+  assert.equal(pageChecks, 0);                       // the API answered, so no page was read
+  const s2 = { checks: {}, live: {}, generatedAt: null };
+  await pollOnce({ config, fetcher, state: s2, slow: true, nowIso: '2026-12-29T20:00:00.000Z', ytApi: { checkAll: async () => null } });
+  assert.equal(pageChecks, 1);                       // the API failed, so the page check ran
 });
