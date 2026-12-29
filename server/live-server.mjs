@@ -99,7 +99,7 @@ async function main() {
     .split(',').map((o) => o.trim()).filter(Boolean);
   const STATE_FILE = resolve(process.env.STATE_FILE || join(HERE, 'live-state.json'));
   const base = makeFetcher();
-  const fetcher = (url) => base(url, { attempts: 1 });
+  const fetcher = (url, o) => base(url, { attempts: 1, ...(o || {}) });
 
   const state = { checks: {}, live: {}, generatedAt: null };
   try { Object.assign(state, JSON.parse(await readFile(STATE_FILE, 'utf8')), { checks: {} }); } catch { /* first run */ }

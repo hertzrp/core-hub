@@ -16,6 +16,9 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USER_AGENT = 'core-hub-collector/1.0 (+unofficial fan hub)';
+// YouTube's /live page can answer a plain bot user agent with a page that doesn't show the stream, so the live check
+// asks the way a normal browser does.
+const YT_HEADERS = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', 'accept-language': 'en-US,en;q=0.9', accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
 const TIMEOUT_MS = 10_000;
 const LIVE_GRACE_MIN = 15; // keep a last known live status this long when a check fails
 const NEW_SCHEMA = 1;
@@ -57,13 +60,13 @@ export function makeFetcher({ fixtures } = {}) {
       }
     };
   }
-  return async (url, { attempts = 2 } = {}) => {
+  return async (url, { attempts = 2, headers = {} } = {}) => {
     let last = { ok: false, status: 0, text: '', error: 'not attempted' };
     for (let a = 1; a <= attempts; a++) {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
       try {
-        const res = await fetch(url, { headers: { 'user-agent': USER_AGENT, accept: '*/*' }, signal: ctrl.signal, redirect: 'follow' });
+        const res = await fetch(url, { headers: { 'user-agent': USER_AGENT, accept: '*/*', ...headers }, signal: ctrl.signal, redirect: 'follow' });
         const text = await res.text();
         last = { ok: res.ok, status: res.status, text };
         if (res.ok || (res.status < 500 && res.status !== 429)) return last;
@@ -394,7 +397,7 @@ export function parseSubscribers(html, channelId) {
 export async function checkYouTubeLive(member, fetcher, health, subsById, subsHealth) {
   let sawOffline = false, live = null;
   for (const ch of member.channels) {
-    const res = await fetcher(youtubeLiveUrl(ch.id));
+    const res = await fetcher(youtubeLiveUrl(ch.id), { headers: YT_HEADERS });
     const r = res.ok ? parseYouTubeLive(res.text, ch.id) : { status: 'unknown' };
     if (r.status === 'unknown') health.failed.push({ channel: ch.handle, status: res.status, error: res.error || 'unreadable' });
     else health.ok++;
@@ -413,7 +416,7 @@ export async function checkYouTubeLive(member, fetcher, health, subsById, subsHe
 }
 
 async function checkCoreSubscribers(channel, fetcher, subsById, subsHealth) {
-  const res = await fetcher(youtubeLiveUrl(channel.id));
+  const res = await fetcher(youtubeLiveUrl(channel.id), { headers: YT_HEADERS });
   const subs = res.ok ? parseSubscribers(res.text, channel.id) : null;
   if (subs) { subsById[channel.id] = subs; subsHealth.ok++; }
   else subsHealth.failed.push({ channel: channel.handle, status: res.status, error: res.error || 'count not found' });
