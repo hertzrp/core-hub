@@ -20,6 +20,7 @@ const USER_AGENT = 'core-hub-collector/1.0 (+unofficial fan hub)';
 // asks the way a normal browser does.
 const YT_HEADERS = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', 'accept-language': 'en-US,en;q=0.9', accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
 const TIMEOUT_MS = 10_000;
+const YT_HOLD_MIN = 4;    // a YouTube stream that was live stays live this long after one "offline" answer (YouTube's feed can blink)
 const LIVE_GRACE_MIN = 15; // keep a last known live status this long when a check fails
 const NEW_SCHEMA = 1;
 
@@ -458,6 +459,12 @@ export function resolveLive(member, checks, prevLive, nowIso) {
       const prev = prevPlatforms.get(platform);
       const fresh = prev && prev.checkedAt && now - Date.parse(prev.checkedAt) < LIVE_GRACE_MIN * 60_000;
       if (fresh) { status = prev.status; checkedAt = prev.checkedAt; if (prev.url) url = prev.url; }
+    }
+    if (platform === 'YouTube' && status === 'offline') {
+      const prev = prevPlatforms.get(platform);
+      if (prev && prev.status === 'live' && prev.checkedAt && now - Date.parse(prev.checkedAt) < YT_HOLD_MIN * 60_000) {
+        status = 'live'; checkedAt = prev.checkedAt; if (prev.url) url = prev.url;   // keep the earlier check time so the hold ends on its own
+      }
     }
     const entry = { platform, url, status, checkedAt };
     // Viewers are only shown for a platform that is live right now (never carried over from an older check).

@@ -8,7 +8,7 @@
 
 const FEED = (id) => `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(id)}`;
 const VIDEOS = 'https://www.googleapis.com/youtube/v3/videos';
-const PER_CHANNEL = 4;   // newest videos looked at per channel
+const PER_CHANNEL = 15;  // newest videos looked at per channel (the feed holds 15). A marathon's channel can post clips and shorts that push the live stream down the list
 const BATCH = 50;        // videos.list takes at most 50 ids
 
 export function parseFeedIds(xml, limit = PER_CHANNEL) {
@@ -43,6 +43,7 @@ export function viewersFromApi(json) {
 
 export function makeYouTubeApi({ apiKey, fetcher, log = console }) {
   const info = { source: 'youtube-api', ok: false, lastOkAt: null, lastError: null };
+  const knownLive = new Map();          // videoId -> memberId, for streams seen live: checked directly every round until they end, even if the feed stops listing them
 
   // members: [{ id, channels: [{ id }] }]. Returns Map(memberId -> { status: 'live'|'offline'|'unknown', url? }).
   async function checkAll(members, nowIso = new Date().toISOString()) {
@@ -63,8 +64,10 @@ export function makeYouTubeApi({ apiKey, fetcher, log = console }) {
     }
     await Promise.all(jobs);
 
+    for (const [vid, mid] of knownLive) if (!owner.has(vid)) owner.set(vid, mid);
     const ids = [...owner.keys()];
     const liveBy = new Map();           // memberId -> first live videoId
+    const liveByAll = new Map();        // videoId -> memberId, every live video
     const viewersBy = new Map();        // memberId -> viewers across all of their live videos
     let apiFailed = false;
     for (let i = 0; i < ids.length; i += BATCH) {
@@ -79,10 +82,12 @@ export function makeYouTubeApi({ apiKey, fetcher, log = console }) {
       }
       let json = null;
       try { json = JSON.parse(res.text); } catch { apiFailed = true; info.lastError = 'unreadable API response'; break; }
-      for (const vid of liveIdsFromApi(json)) { const mid = owner.get(vid); if (mid && !liveBy.has(mid)) liveBy.set(mid, vid); }
+      for (const vid of liveIdsFromApi(json)) { const mid = owner.get(vid); if (mid) { liveByAll.set(vid, mid); if (!liveBy.has(mid)) liveBy.set(mid, vid); } }
       for (const [vid, n] of viewersFromApi(json)) { const mid = owner.get(vid); if (mid) viewersBy.set(mid, (viewersBy.get(mid) || 0) + n); }
     }
     if (apiFailed) return null;         // caller falls back to the page check
+    knownLive.clear();
+    for (const [vid, mid] of liveByAll) knownLive.set(vid, mid);
 
     for (const m of members) {
       const f = feedOk.get(m.id);
@@ -91,8 +96,9 @@ export function makeYouTubeApi({ apiKey, fetcher, log = console }) {
         if (viewersBy.has(m.id)) r.viewers = viewersBy.get(m.id);
         result.set(m.id, r);
       }
+      // "Offline" only when every one of their channel feeds answered and none show a live stream. If any feed failed,
+      // the live channel may be the one that didn't answer, so it stays "unknown" (the last known status is kept for a while).
       else if (f.total && f.ok === f.total) result.set(m.id, { status: 'offline' });
-      else if (f.ok > 0) result.set(m.id, { status: 'offline' });   // some feeds answered and none show a live stream
       else result.set(m.id, { status: 'unknown' });
     }
     info.ok = true; info.lastOkAt = nowIso; info.lastError = null;

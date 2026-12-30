@@ -510,7 +510,8 @@ import { parseFeedIds, liveIdsFromApi, makeYouTubeApi } from '../collector/youtu
 test('YouTube feed: newest video ids, no duplicates, limited', () => {
   const xml = ['AAAAAAAAAAA', 'BBBBBBBBBBB', 'AAAAAAAAAAA', 'CCCCCCCCCCC', 'DDDDDDDDDDD', 'EEEEEEEEEEE']
     .map((i) => `<entry><yt:videoId>${i}</yt:videoId></entry>`).join('');
-  assert.deepEqual(parseFeedIds(xml), ['AAAAAAAAAAA', 'BBBBBBBBBBB', 'CCCCCCCCCCC', 'DDDDDDDDDDD']);
+  assert.deepEqual(parseFeedIds(xml), ['AAAAAAAAAAA', 'BBBBBBBBBBB', 'CCCCCCCCCCC', 'DDDDDDDDDDD', 'EEEEEEEEEEE']);
+  assert.deepEqual(parseFeedIds(xml, 2), ['AAAAAAAAAAA', 'BBBBBBBBBBB']);
   assert.deepEqual(parseFeedIds(''), []);
 });
 
@@ -608,4 +609,45 @@ test('viewer counts: Twitch, YouTube and Kick numbers reach the live answer; hid
   assert.equal(r.platforms.find((p) => p.platform === 'Twitch').viewers, 12);
   assert.equal('viewers' in r.platforms.find((p) => p.platform === 'Kick'), false);
   assert.equal('viewers' in r.platforms.find((p) => p.platform === 'YouTube'), false);
+});
+
+test('YouTube API: a live stream pushed down the feed, or missing from it, stays live; a failed feed is not "offline"', async () => {
+  const ids = (n, live) => Array.from({ length: n }, (_, i) => (live && i === n - 1 ? 'LIVE0000001' : 'CLIP' + String(i).padStart(7, '0')));
+  let feed = ids(10, true);             // the live stream is the 10th newest: past the old limit of 4
+  let feedFails = false;
+  let liveNow = true;
+  const fetcher = async (url) => {
+    const f = url.match(/channel_id=(\w+)/);
+    if (f) { if (feedFails && f[1] === 'UCbbb') return { ok: false, status: 500, text: '' }; return { ok: true, status: 200, text: (f[1] === 'UCaaa' ? feed : []).map((i) => `<yt:videoId>${i}</yt:videoId>`).join('') }; }
+    const want = decodeURIComponent(url.match(/[?&]id=([^&]+)/)[1]).split(',');
+    return { ok: true, status: 200, text: JSON.stringify({ items: want.map((id) => id === 'LIVE0000001'
+      ? { id, liveStreamingDetails: liveNow ? { actualStartTime: 'x', concurrentViewers: '123' } : { actualStartTime: 'x', actualEndTime: 'y' } } : { id }) }) };
+  };
+  const members = [{ id: 'a', channels: [{ id: 'UCaaa' }, { id: 'UCbbb' }] }];
+  const api = makeYouTubeApi({ apiKey: 'KEY', fetcher });
+  assert.equal((await api.checkAll(members)).get('a').status, 'live');
+  // 1. the feed now lists 15 newer clips and no longer shows the stream: it is still checked directly
+  feed = ids(15, false);
+  assert.equal((await api.checkAll(members)).get('a').status, 'live');
+  // 2. one of his channel feeds fails and the stream is not otherwise found: unknown, not offline
+  const fresh = makeYouTubeApi({ apiKey: 'KEY', fetcher });
+  feedFails = true;
+  assert.equal((await fresh.checkAll(members)).get('a').status, 'unknown');
+  feedFails = false;
+  // 3. the stream really ended: offline, and it is no longer checked
+  liveNow = false;
+  assert.equal((await api.checkAll(members)).get('a').status, 'offline');
+});
+
+test('resolveLive: one "offline" blink from YouTube does not drop a stream that was live', () => {
+  const m = { id: 'a', twitch: 'a' };
+  const t0 = '2026-12-29T20:00:00.000Z', t1 = '2026-12-29T20:01:00.000Z', t2 = '2026-12-29T20:03:00.000Z', t6 = '2026-12-29T20:06:00.000Z';
+  const live = resolveLive(m, { Twitch: { status: 'live' }, YouTube: { status: 'live', url: 'https://www.youtube.com/watch?v=X' } }, null, t0);
+  const blink = resolveLive(m, { Twitch: { status: 'live' }, YouTube: { status: 'offline' } }, live, t1);
+  assert.equal(blink.platforms.find((p) => p.platform === 'YouTube').status, 'live');
+  assert.equal(blink.platforms.find((p) => p.platform === 'YouTube').url, 'https://www.youtube.com/watch?v=X');
+  const still = resolveLive(m, { Twitch: { status: 'live' }, YouTube: { status: 'offline' } }, blink, t2);
+  assert.equal(still.platforms.find((p) => p.platform === 'YouTube').status, 'live');       // 3 minutes since the last live check: still held
+  const gone = resolveLive(m, { Twitch: { status: 'live' }, YouTube: { status: 'offline' } }, still, t6);
+  assert.equal(gone.platforms.find((p) => p.platform === 'YouTube').status, 'offline');      // 6 minutes: it really ended
 });
