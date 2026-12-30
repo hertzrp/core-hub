@@ -25,7 +25,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261229l">
+<link rel="stylesheet" href="styles.css?v=20261229n">
 <script>
   // Apply the saved or system theme before first paint so there is no flash.
   (function () {
@@ -45,12 +45,14 @@
       <span class="tagline">Create. Own. Run Everything.</span></span>
     </a>
     <div class="top-right">
-      <span class="live-count" id="live-count" hidden><span class="dot"></span><span id="live-count-text"></span></span>
+      <span class="live-count" id="live-count" hidden><span class="dot"></span><span id="live-count-text"></span><span class="lv-sep" aria-hidden="true">·</span><span class="live-viewers" id="live-viewers" hidden></span></span>
       <button type="button" class="theme-switch" id="theme-toggle" role="switch" aria-checked="false" aria-label="Dark mode" title="Dark mode"><svg class="ts-icon ts-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg><svg class="ts-icon ts-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z"/></svg><span class="ts-knob" aria-hidden="true"></span></button>
     </div>
   </header>
 
   <div class="banner" role="img" aria-label="Illustrated banner of the six CORE members"></div>
+
+  <div class="live-viewers-m" id="live-viewers-m" hidden></div>
 
   <section class="streamers" id="streamers" aria-label="Streamers"></section>
 
@@ -73,6 +75,6 @@
 <noscript><p class="noscript">This page needs JavaScript to show live status and videos.</p></noscript>
 <script>window.goatcounter = { no_onload: true };</script>
 <script data-goatcounter="https://arecoreboys.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
-<script src="app.js?v=20261229l" defer></script>
+<script src="app.js?v=20261229n" defer></script>
 </body>
 </html>

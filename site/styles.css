@@ -431,3 +431,17 @@ button.profile-status.pick { display: inline-flex; align-items: center; gap: 6px
 button.profile-status.pick:hover { text-decoration-style: solid; }
 .pick-caret { width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); }
 button.profile-status.pick[aria-expanded="true"] .pick-caret { transform: rotate(225deg) translate(-1px, -1px); }
+
+/* Total watching across all of CORE, next to LIVE NOW (computers only) */
+.live-viewers, .lv-sep { display: none; }
+@media (min-width: 721px) {
+  .live-viewers:not([hidden]) { display: inline-flex; align-items: center; gap: 5px; }
+  .live-count:has(.live-viewers[hidden]) .lv-sep { display: none; }
+  .lv-sep { display: inline; opacity: .55; }
+}
+
+/* Phones: the same total as a small line under the banner, right-aligned */
+.live-viewers-m { display: none; }
+@media (max-width: 720px) {
+  .live-viewers-m:not([hidden]) { display: flex; justify-content: flex-end; align-items: center; gap: 5px; margin: -4px 2px 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; color: var(--red-text); font-variant-numeric: tabular-nums; }
+}

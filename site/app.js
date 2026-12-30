@@ -152,7 +152,7 @@
   function glideViewers() {
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var seen = {}, rolls = [];
-    Array.prototype.forEach.call(document.querySelectorAll('#streamers .vn, #feed .vn'), function (el) {
+    Array.prototype.forEach.call(document.querySelectorAll('#streamers .vn, #feed .vn, #live-count .vn, #live-viewers-m .vn'), function (el) {
       var k = el.getAttribute('data-k'), to = Number(el.getAttribute('data-v')), txt = vnFmt(to, el.getAttribute('data-f'));
       seen[k] = 1;
       var ps = vStr[k] === undefined ? txt : vStr[k];
@@ -291,6 +291,15 @@
     var liveN = d.members.filter(function (m) { return liveInfo(m).isLive; }).length;
     $('live-count').hidden = liveN === 0;
     $('live-count-text').textContent = liveN ? liveN + ' LIVE NOW' : 'NOBODY LIVE';
+    // Everyone watching right now across all creators and platforms (computers only; hidden by CSS on phones).
+    var all = 0, any = false;
+    d.members.forEach(function (m) { var v = viewerTotal(liveInfo(m).on); if (v) { all += v.total; any = true; } });
+    // Only worth showing when two or more people are live at once.
+    var showAll = any && liveN >= 2;
+    $('live-viewers').innerHTML = showAll ? EYE + vnHtml('all:tot', all, 'k') + ' watching' : '';
+    $('live-viewers').hidden = !showAll;
+    $('live-viewers-m').innerHTML = showAll ? EYE + vnHtml('all:m', all, 'k') + ' watching' : '';
+    $('live-viewers-m').hidden = !showAll;
   }
 
   // Set to false when the "New!" tag on the Scoreboard button should go away.
