@@ -104,7 +104,9 @@ export function makeYouTubeApi({ apiKey, fetcher, log = console }) {
     info.ok = true; info.lastOkAt = nowIso; info.lastError = null;
     return result;
   }
-  return { checkAll, info };
+  // A stream found some other way (the channel's /live page) joins the direct checks, so the next rounds read its viewers from the API.
+  function adopt(memberId, videoId) { if (memberId && /^[\w-]{11}$/.test(videoId || '')) knownLive.set(videoId, memberId); }
+  return { checkAll, info, adopt };
 }
 
 export function youtubeApiFromEnv(env, fetcher) {

@@ -651,3 +651,26 @@ test('resolveLive: one "offline" blink from YouTube does not drop a stream that 
   const gone = resolveLive(m, { Twitch: { status: 'live' }, YouTube: { status: 'offline' } }, still, t6);
   assert.equal(gone.platforms.find((p) => p.platform === 'YouTube').status, 'offline');      // 6 minutes: it really ended
 });
+
+test('live server: API says offline but they are live on Twitch, so the /live page is read as a second opinion', async () => {
+  const { pollOnce } = await import('../server/live-server.mjs');
+  const config = { members: [{ id: 'a', channels: [{ id: 'UCaaaaaaaaaaaaaaaaaaaaaa', handle: '@aaa' }] }] };
+  const page = '<link rel="canonical" href="https://www.youtube.com/watch?v=4t4AQ15yj1M">..."videoDetails":{"videoId":"4t4AQ15yj1M","isLive":true}';
+  const calls = [];
+  const fetcher = async (url) => { calls.push(url); return { ok: true, status: 200, text: page }; };
+  const adopted = [];
+  const ytApi = { checkAll: async () => new Map([['a', { status: 'offline' }]]), adopt: (m, v) => adopted.push([m, v]) };
+  // live on Twitch: the page is read, and the stream is shown and handed to the API for next time
+  const s1 = { checks: { a: { Twitch: { status: 'live' } } }, live: {}, generatedAt: null };
+  await pollOnce({ config, fetcher, state: s1, slow: true, nowIso: '2026-12-29T20:00:00.000Z', ytApi });
+  const yt = s1.live.a.platforms.find((p) => p.platform === 'YouTube');
+  assert.equal(yt.status, 'live');
+  assert.equal(yt.url, 'https://www.youtube.com/watch?v=4t4AQ15yj1M');
+  assert.deepEqual(adopted, [['a', '4t4AQ15yj1M']]);
+  // not live anywhere else: the API's "offline" is believed and no page is read
+  calls.length = 0;
+  const s2 = { checks: {}, live: {}, generatedAt: null };
+  await pollOnce({ config, fetcher, state: s2, slow: true, nowIso: '2026-12-29T20:00:00.000Z', ytApi });
+  assert.equal(calls.length, 0);
+  assert.equal(s2.live.a.platforms.find((p) => p.platform === 'YouTube').status, 'offline');
+});
