@@ -422,3 +422,12 @@ body { font-size: 14px; }
 .vn .odr { display: flex; flex-direction: column; transition: transform 1.1s cubic-bezier(.22, .9, .3, 1); will-change: transform; }
 .vn .odr > span { display: block; height: 1.1em; line-height: 1.1; }
 @media (prefers-reduced-motion: reduce) { .vn .odr { transition: none; } }
+
+/* Member page: the live label and picture open the watch-on popup when they stream on several platforms */
+.profile { position: relative; }
+.popover.pf { left: 0; translate: none; }
+button.av-link { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: inherit; }
+button.profile-status.pick { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 700; color: var(--red-text); cursor: pointer; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
+button.profile-status.pick:hover { text-decoration-style: solid; }
+.pick-caret { width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); }
+button.profile-status.pick[aria-expanded="true"] .pick-caret { transform: rotate(225deg) translate(-1px, -1px); }

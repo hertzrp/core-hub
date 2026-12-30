@@ -152,7 +152,7 @@
   function glideViewers() {
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var seen = {}, rolls = [];
-    Array.prototype.forEach.call(document.querySelectorAll('#streamers .vn'), function (el) {
+    Array.prototype.forEach.call(document.querySelectorAll('#streamers .vn, #feed .vn'), function (el) {
       var k = el.getAttribute('data-k'), to = Number(el.getAttribute('data-v')), txt = vnFmt(to, el.getAttribute('data-f'));
       seen[k] = 1;
       var ps = vStr[k] === undefined ? txt : vStr[k];
@@ -202,6 +202,41 @@
   window.addEventListener('resize', function () { clearTimeout(fitTimer); fitTimer = setTimeout(fitStatuses, 80); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitStatuses);
 
+  // The "watch on" popover: total watching, then one row per live platform. Used by the tiles and by a member's profile header.
+  var EYE = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.7 9 1.5 12c1.2 3 5 7 10.5 7s9.3-4 10.5-7C21.3 9 17.5 5 12 5zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2.2a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/></svg>';
+  function popoverHtml(owner, m, li, cls) {
+    var vt = viewerTotal(li.on);
+    return '<div class="popover' + (cls || '') + '" role="dialog" aria-label="Choose where to watch ' + esc(m.name) + '"><div class="popover-head"><span class="ph-title">' + (vt ? EYE + '<b>' + vnHtml(owner + ':tot', vt.total, 'k') + '</b> watching' : 'Live on ' + li.on.length + ' platforms') + '</span><button type="button" class="popover-close" data-action="popover" data-id="' + esc(owner) + '" aria-label="Close">\u00d7</button></div>' +
+      li.on.map(function (p, k) {
+        var has = typeof p.viewers === 'number' && isFinite(p.viewers);
+        return '<a class="watch" style="--i:' + k + '" href="' + safeUrl(p.url) + '" target="_blank" rel="noopener">' + appIcon(p.platform) + '<span class="w-name">' + esc(p.platform) + '</span><span class="w-count">' + (has ? EYE + vnHtml(owner + ':' + p.platform, p.viewers, 'n') : 'Live') + '</span></a>';
+      }).join('') + '</div>';
+  }
+  // Re-draw whatever popover is open: the tiles, and the profile header when a member page is showing.
+  function refreshPopovers() {
+    renderStreamers();
+    if (state.filter !== 'core' && member(state.filter)) {
+      var el = document.querySelector('#feed .profile');
+      if (el) { el.outerHTML = profileHtml(member(state.filter)); placeProfilePopover(); glideViewers(); }
+    }
+  }
+  function placeProfilePopover() {
+    var popEl = document.querySelector('#feed .profile .popover');
+    if (!popEl) return;
+    var pf = popEl.parentNode, av = pf.querySelector('.av-link');
+    var pr = pf.getBoundingClientRect(), ar = av.getBoundingClientRect(), vw = document.documentElement.clientWidth;
+    popEl.style.translate = 'none';
+    popEl.style.top = Math.round(ar.bottom - pr.top + 10) + 'px';
+    var w = popEl.getBoundingClientRect().width, left = ar.left - pr.left;
+    if (pr.left + left + w > vw - 8) left = vw - 8 - w - pr.left;
+    if (pr.left + left < 8) left = 8 - pr.left;
+    popEl.style.left = Math.round(left) + 'px';
+    var q = popEl.getBoundingClientRect();
+    popEl.style.transformOrigin = Math.round(ar.left + ar.width / 2 - q.left) + 'px ' + Math.round(ar.top + ar.height / 2 - q.top) + 'px';
+    if (state.popFresh === state.openPopover) popEl.classList.add('pop-in');
+    state.popFresh = null;
+  }
+
   // ---------- render: streamer cards ----------
   function renderStreamers() {
     var d = state.data;
@@ -221,14 +256,8 @@
       var badgeList = li.on.map(function (p) { return '<span class="badge' + (multi && (p.platform === 'Twitch' || p.platform === 'Kick') ? ' ' + p.platform.toLowerCase() : '') + '">' + esc(p.platform.toUpperCase()) + '</span>'; });
       if (badgeList.length === 3) badgeList.splice(1, 0, '<span class="br" aria-hidden="true"></span>');   // Twitch centered on top, YouTube + Kick side by side below
       var badges = badgeList.join('');
-      var eye = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.7 9 1.5 12c1.2 3 5 7 10.5 7s9.3-4 10.5-7C21.3 9 17.5 5 12 5zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2.2a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/></svg>';
-      var pop = multi && state.openPopover === m.id
-        ? '<div class="popover" role="dialog" aria-label="Choose where to watch ' + esc(m.name) + '"><div class="popover-head"><span class="ph-title">' + (viewerTotal(li.on) ? eye + '<b>' + vnHtml(m.id + ':tot', viewerTotal(li.on).total, 'k') + '</b> watching' : 'Live on ' + li.on.length + ' platforms') + '</span><button type="button" class="popover-close" data-action="popover" data-id="' + esc(m.id) + '" aria-label="Close">×</button></div>' +
-          li.on.map(function (p, k) {
-            var has = typeof p.viewers === 'number' && isFinite(p.viewers);
-            return '<a class="watch" style="--i:' + k + '" href="' + safeUrl(p.url) + '" target="_blank" rel="noopener">' + appIcon(p.platform) + '<span class="w-name">' + esc(p.platform) + '</span><span class="w-count">' + (has ? eye + vnHtml(m.id + ':' + p.platform, p.viewers, 'n') : 'Live') + '</span></a>';
-          }).join('') + '</div>'
-        : '';
+      var eye = EYE;
+      var pop = multi && state.openPopover === m.id ? popoverHtml(m.id, m, li, '') : '';
       var vt = viewerTotal(li.on);
       var viewersHtml = vt ? '<div class="viewers" title="' + esc(vt.parts.map(function (p) { return p.platform + ' ' + p.viewers.toLocaleString('en-US'); }).join(' · ')) + '" aria-label="' + vt.total.toLocaleString('en-US') + ' watching now"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.7 9 1.5 12c1.2 3 5 7 10.5 7s9.3-4 10.5-7C21.3 9 17.5 5 12 5zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2.2a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/></svg>' + vnHtml(m.id + ':tot', vt.total, 'k') + '</div>' : '';
       var wr = whiteRoomOn(m, li.isLive);
@@ -399,6 +428,35 @@
     }).map(function (x) { return x.c; });
   }
 
+  function profileHtml(m, asOf) {
+    var li = liveInfo(m);
+    if (asOf === undefined) {
+      var site = state.data.site || {};
+      var subsDate = site.subsUpdatedAt ? new Date(site.subsUpdatedAt) : (site.subsAsOf ? new Date(site.subsAsOf + 'T12:00:00Z') : null);
+      asOf = subsDate && !isNaN(subsDate) && (Date.now() - subsDate.getTime() > 2 * 86400000)
+        ? ' (as of ' + subsDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ')' : '';
+    }
+    var multi = li.on.length > 1, owner = 'p:' + m.id;
+    if (multi) li.on.sort(function (a, b) { return RING_ORDER.indexOf(a.platform) - RING_ORDER.indexOf(b.platform); });
+    // While live, the picture links to the stream; on several platforms it opens the same "watch on" popup as the tiles.
+    var pAv = avatar(m.avatar, m.name);
+    if (multi) {
+      pAv = '<button type="button" class="av-link" data-action="popover" data-id="' + esc(owner) + '" aria-haspopup="dialog" aria-expanded="' + (state.openPopover === owner) + '" aria-label="Choose where to watch ' + esc(m.name) + '">' + pAv + '</button>';
+    } else if (li.isLive) {
+      var first = li.on[0];
+      pAv = '<a class="av-link" href="' + safeUrl(first.url) + '" target="_blank" rel="noopener" aria-label="Watch ' + esc(m.name) + ' on ' + esc(first.platform) + '">' + pAv + '</a>';
+    }
+    var statusHtml = multi
+      ? '<button type="button" class="profile-status pick" data-action="popover" data-id="' + esc(owner) + '" aria-haspopup="dialog" aria-expanded="' + (state.openPopover === owner) + '">' + esc(li.text) + '<span class="pick-caret" aria-hidden="true"></span></button>'
+      : '<span class="profile-status">' + esc(li.text) + '</span>';
+    return '<div class="profile' + (li.isLive ? ' live' : '') + '">' + pAv +
+      '<div class="profile-main"><div class="profile-name"><h1>' + esc(m.name) + '</h1>' + statusHtml + '</div>' +
+      '<p class="profile-tagline">' + esc(m.tagline) + '</p><div class="tags">' + (m.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div></div>' +
+      '<div class="stats"><div><div class="stat-num">' + totalSubs(m) + '</div><div class="stat-label">YouTube subscribers' + esc(asOf) + '</div></div>' +
+      '<div><div class="stat-num">' + m.channels.length + '</div><div class="stat-label">channels</div></div></div>' +
+      (multi && state.openPopover === owner ? popoverHtml(owner, m, li, ' pf') : '') + '</div>';
+  }
+
   function renderMember(m) {
     var li = liveInfo(m);
     var collapsed = state.collapsed[m.id] || {};
@@ -410,17 +468,7 @@
     var asOf = subsDate && !isNaN(subsDate) && (Date.now() - subsDate.getTime() > 2 * 86400000)
       ? ' (as of ' + subsDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ')' : '';
 
-    // While live, the picture links to the stream.
-    var pAv = avatar(m.avatar, m.name);
-    if (li.isLive) {
-      var first = li.on[0];
-      pAv = '<a class="av-link" href="' + safeUrl(first.url) + '" target="_blank" rel="noopener" aria-label="Watch ' + esc(m.name) + ' on ' + esc(first.platform) + '">' + pAv + '</a>';
-    }
-    var profile = '<div class="profile' + (li.isLive ? ' live' : '') + '">' + pAv +
-      '<div class="profile-main"><div class="profile-name"><h1>' + esc(m.name) + '</h1><span class="profile-status">' + esc(li.text) + '</span></div>' +
-      '<p class="profile-tagline">' + esc(m.tagline) + '</p><div class="tags">' + (m.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div></div>' +
-      '<div class="stats"><div><div class="stat-num">' + totalSubs(m) + '</div><div class="stat-label">YouTube subscribers' + esc(asOf) + '</div></div>' +
-      '<div><div class="stat-num">' + m.channels.length + '</div><div class="stat-label">channels</div></div></div></div>';
+    var profile = profileHtml(m, asOf);
 
     var rows = chans.map(function (c) {
       var open = !collapsed[c.id];
@@ -436,6 +484,7 @@
     }).join('');
 
     $('feed').innerHTML = profile + '<div class="rows-head"><h2>Every channel</h2><button type="button" class="ghost-btn" data-action="all">' + (anyOpen ? 'Collapse all' : 'Expand all') + '</button></div><div class="rows">' + rows + '</div>';
+    placeProfilePopover();
   }
 
   // ---------- render: socials ----------
@@ -629,12 +678,12 @@
   document.addEventListener('click', function (e) {
     var el = e.target.closest('[data-action]');
     if (!el) {
-      if (state.openPopover && !e.target.closest('.popover')) { state.openPopover = null; renderStreamers(); }
+      if (state.openPopover && !e.target.closest('.popover')) { state.openPopover = null; refreshPopovers(); }
       return;
     }
     var id = el.getAttribute('data-id');
     var action = el.getAttribute('data-action');
-    if (action === 'popover') { state.openPopover = state.openPopover === id ? null : id; state.popFresh = state.openPopover; renderStreamers(); }
+    if (action === 'popover') { state.openPopover = state.openPopover === id ? null : id; state.popFresh = state.openPopover; refreshPopovers(); }
     else if (action === 'filter') { setFilter(id, true); scrollToVideos(); }
     else if (action === 'core-page') { goCorePage(id); }
     else if (action === 'row') {
@@ -652,7 +701,7 @@
     }
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && state.openPopover) { state.openPopover = null; renderStreamers(); }
+    if (e.key === 'Escape' && state.openPopover) { state.openPopover = null; refreshPopovers(); }
   });
 
   // After picking a filter, bring the start of the videos back into view (just under the
@@ -688,7 +737,7 @@
   });
 
   function setFilter(id, push) {
-    if (id !== state.filter) state.corePage = 0;
+    if (id !== state.filter) { state.corePage = 0; state.openPopover = null; }
     state.filter = id; state.socialOpen = {};
     if (push) history.replaceState(null, '', '#' + id);
     render();
