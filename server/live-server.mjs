@@ -33,13 +33,13 @@ export async function pollOnce({ config, fetcher, state, slow, nowIso, ytApi = n
       checks.YouTube = { status: viaApi.status, url: viaApi.url || (m.channels[0] ? `https://www.youtube.com/${m.channels[0].handle}/live` : null) };
       if (Number.isFinite(viaApi.viewers)) checks.YouTube.viewers = viaApi.viewers;
     }
-    else if (slow && m.channels.length) jobs.push(checkYouTubeLive(m, fetcher, health(), {}, health()).then((r) => { checks.YouTube = r; }));
+    else if (slow && m.channels.length) jobs.push(checkYouTubeLive(m, fetcher, health(), {}, health(), ytApi && ytApi.resolve ? ytApi.resolve : null).then((r) => { checks.YouTube = r; }));
     await Promise.all(jobs);
     // Second opinion: the API route reads each channel's feed, and YouTube's feed can miss a stream that is really live.
     // When the API says "offline" but they are live on Twitch or Kick, read the channel's /live page before believing it.
     const isLive = (r) => (typeof r === 'string' ? r : r && r.status) === 'live';
     if (viaApi && viaApi.status === 'offline' && m.channels.length && (isLive(checks.Twitch) || isLive(checks.Kick))) {
-      const page = await checkYouTubeLive(m, fetcher, health(), {}, health()).catch(() => null);
+      const page = await checkYouTubeLive(m, fetcher, health(), {}, health(), ytApi && ytApi.resolve ? ytApi.resolve : null).catch(() => null);
       if (page && page.status === 'live') {
         checks.YouTube = page;
         const vid = String(page.url || '').match(/[?&]v=([\w-]{11})/);

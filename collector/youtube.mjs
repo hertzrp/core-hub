@@ -106,7 +106,22 @@ export function makeYouTubeApi({ apiKey, fetcher, log = console }) {
   }
   // A stream found some other way (the channel's /live page) joins the direct checks, so the next rounds read its viewers from the API.
   function adopt(memberId, videoId) { if (memberId && /^[\w-]{11}$/.test(videoId || '')) knownLive.set(videoId, memberId); }
-  return { checkAll, info, adopt };
+  // The page check found a live stream but not which video it is. Ask the API about the ids on the page and take the one
+  // that is live right now AND belongs to one of this member's own channels (so a recommended stream by someone else never counts).
+  async function resolve(member, candidateIds) {
+    const own = new Set((member.channels || []).map((c) => c.id));
+    const ids = [...new Set(candidateIds || [])].filter((i) => /^[\w-]{11}$/.test(i)).slice(0, BATCH);
+    if (!ids.length) return null;
+    const res = await fetcher(`${VIDEOS}?part=snippet,liveStreamingDetails&id=${ids.join(',')}&key=${encodeURIComponent(apiKey)}`);
+    if (!res || !res.ok) return null;
+    let json = null; try { json = JSON.parse(res.text); } catch { return null; }
+    for (const v of (json && Array.isArray(json.items) ? json.items : [])) {
+      const d = v && v.liveStreamingDetails;
+      if (v && v.id && d && d.actualStartTime && !d.actualEndTime && v.snippet && own.has(v.snippet.channelId)) { adopt(member.id, v.id); return v.id; }
+    }
+    return null;
+  }
+  return { checkAll, info, adopt, resolve };
 }
 
 export function youtubeApiFromEnv(env, fetcher) {

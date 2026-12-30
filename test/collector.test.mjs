@@ -674,3 +674,48 @@ test('live server: API says offline but they are live on Twitch, so the /live pa
   assert.equal(calls.length, 0);
   assert.equal(s2.live.a.platforms.find((p) => p.platform === 'YouTube').status, 'offline');
 });
+
+// The watch-page layout the server really gets for a live stream: canonical link reads "undefined", no videoDetails block.
+const WATCH_LAYOUT = '<link rel="canonical" href="undefined"><script>var ytInitialData = {"contents":{"twoColumnWatchNextResults":{"results":{"results":{"contents":[{"videoPrimaryInfoRenderer":{"title":{"runs":[{"text":"TRAPPED IN A WHITE ROOM"}]},"viewCount":{"videoViewCountRenderer":{"viewCount":{"runs":[{"text":"8,872"},{"text":" watching now"}]},"isLive":true}}}}]}}}},"currentVideoEndpoint":{"watchEndpoint":{"videoId":"LIVEVID0001"}},"secondary":[{"compactVideoRenderer":{"videoId":"OTHERVID002"}}]};</script>';
+
+test('YouTube page: a live watch page without a canonical link or videoDetails is live, with the ids found on it', () => {
+  const r = parseYouTubeLive(WATCH_LAYOUT, 'UCaaaaaaaaaaaaaaaaaaaaaa');
+  assert.equal(r.status, 'live');
+  assert.equal(r.videoId, null);
+  assert.deepEqual(r.candidates, ['LIVEVID0001', 'OTHERVID002']);
+  // a channel page that is not live is still offline, and a page with the flag but not the watch layout is not read as live
+  assert.equal(parseYouTubeLive('<link rel="canonical" href="undefined">var ytInitialData = {"header":{}}', 'UCaaaaaaaaaaaaaaaaaaaaaa').status, 'offline');
+  assert.equal(parseYouTubeLive(WATCH_LAYOUT.replace('"isLive":true', '"isLive":false'), 'UCaaaaaaaaaaaaaaaaaaaaaa').status, 'offline');
+});
+
+test('live server: a live watch page is resolved to the right video through the API (own channel only), and still shown live if the API cannot say', async () => {
+  const { pollOnce } = await import('../server/live-server.mjs');
+  const CH = 'UCaaaaaaaaaaaaaaaaaaaaaa';
+  const config = { members: [{ id: 'a', channels: [{ id: CH, handle: '@aaa' }] }] };
+  let apiWorks = true;
+  const fetcher = async (url) => {
+    if (url.includes('/feeds/videos.xml')) return { ok: true, status: 200, text: '' };
+    if (url.includes('googleapis.com')) {
+      if (!apiWorks) return { ok: false, status: 500, text: '' };
+      const ids = decodeURIComponent(url.match(/[?&]id=([^&]+)/)[1]).split(',');
+      return { ok: true, status: 200, text: JSON.stringify({ items: ids.map((id) => ({ id,
+        snippet: { channelId: id === 'LIVEVID0001' ? CH : 'UCsomeoneelse000000000000' },
+        liveStreamingDetails: { actualStartTime: 'x', concurrentViewers: '8872' } })) }) };   // both are live; only one is his
+    }
+    return { ok: true, status: 200, text: WATCH_LAYOUT };
+  };
+  const { makeYouTubeApi } = await import('../collector/youtube.mjs');
+  const mk = () => ({ checks: { a: { Twitch: { status: 'live' } } }, live: {}, generatedAt: null });
+  let s = mk();
+  await pollOnce({ config, fetcher, state: s, slow: true, nowIso: '2026-12-29T20:00:00.000Z', ytApi: makeYouTubeApi({ apiKey: 'K', fetcher }) });
+  let yt = s.live.a.platforms.find((p) => p.platform === 'YouTube');
+  assert.equal(yt.status, 'live');
+  assert.equal(yt.url, 'https://www.youtube.com/watch?v=LIVEVID0001');
+  // the API cannot answer: still live, linking to the channel's /live page
+  apiWorks = false;
+  s = mk();
+  await pollOnce({ config, fetcher, state: s, slow: true, nowIso: '2026-12-29T20:00:00.000Z', ytApi: { checkAll: async () => new Map([['a', { status: 'offline' }]]), resolve: async () => null } });
+  yt = s.live.a.platforms.find((p) => p.platform === 'YouTube');
+  assert.equal(yt.status, 'live');
+  assert.equal(yt.url, 'https://www.youtube.com/@aaa/live');
+});

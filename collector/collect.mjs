@@ -383,6 +383,13 @@ export function parseYouTubeLive(html, channelId) {
   // details are still in the page data, so read the video and its live flag from there.
   const vd = h.match(/"videoDetails":\{"videoId":"([\w-]{11})"(.{0,600}?)"isLive":true/s);
   if (!vid && vd) vid = vd[1];
+  // Another layout the server gets: a watch page for a live stream with no canonical link and no videoDetails block. The live flag is
+  // in the page and the video id is somewhere in the page data, so hand back the ids found and let the caller confirm which one is live.
+  if (!vid && /"videoPrimaryInfoRenderer"/.test(h) && /"isLive":true/.test(h) && !/"isUpcoming":true/.test(h)) {
+    const candidates = [];
+    for (const x of h.matchAll(/"videoId":"([\w-]{11})"/g)) { if (!candidates.includes(x[1])) candidates.push(x[1]); if (candidates.length >= 40) break; }
+    return { status: 'live', videoId: null, candidates };
+  }
   if (!vid) {
     // A real YouTube page with no stream in it is a channel that isn't live; anything else (consent page, bot check) is unknown.
     return /ytInitialData/.test(h) && !/"videoDetails":\{"videoId"/.test(h) ? { status: 'offline' } : { status: 'unknown' };
@@ -414,7 +421,7 @@ export function parseSubscribers(html, channelId) {
 
 // Check every YouTube channel a member has; the first one that's live wins.
 // Every page is read either way, so each channel's subscriber count is picked up too.
-export async function checkYouTubeLive(member, fetcher, health, subsById, subsHealth) {
+export async function checkYouTubeLive(member, fetcher, health, subsById, subsHealth, resolver = null) {
   let sawOffline = false, live = null;
   for (const ch of member.channels) {
     const res = await fetcher(youtubeLiveUrl(ch.id), { headers: YT_HEADERS });
@@ -426,7 +433,12 @@ export async function checkYouTubeLive(member, fetcher, health, subsById, subsHe
       if (subs) { subsById[ch.id] = subs; subsHealth.ok++; }
       else subsHealth.failed.push({ channel: ch.handle, status: res.status, error: res.error || 'count not found' });
     }
-    if (r.status === 'live' && !live) live = { status: 'live', url: `https://www.youtube.com/watch?v=${r.videoId}` };
+    if (r.status === 'live' && !live) {
+      let vidId = r.videoId;
+      if (!vidId && r.candidates && resolver) { try { vidId = await resolver(member, r.candidates); } catch { vidId = null; } }
+      // Without a confirmed video the channel's own /live link still opens the stream.
+      live = { status: 'live', url: vidId ? `https://www.youtube.com/watch?v=${vidId}` : `https://www.youtube.com/${ch.handle}/live` };
+    }
     if (r.status === 'offline') sawOffline = true;
     await sleep(250);
   }
